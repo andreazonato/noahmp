@@ -977,6 +977,11 @@ CONTAINS
 
 
        CALL TRANSFER_MP_PARAMETERS(NSOIL,VEGTYP,SOILTYP,SLOPETYP,SOILCOLOR,CROPTYPE,parameters)
+
+! For BEP/BEM (2/3), treat urban LU points as rural vegetation in NoahMP core.
+       IF (SF_URBAN_PHYSICS > 1 .AND. urbanpt_flag) THEN
+          parameters%urban_flag = .false.
+       ENDIF
        
        if(iopt_soil == 3 .and. .not. parameters%urban_flag) then
          
@@ -3052,6 +3057,7 @@ end function checkIfHarvest
                           tmr_11,tmr_12,tmr_13,tmr_21,tmr_22,tmr_23,                        &!WRF COMFORT
                            comf_10,comf_50,comf_90,hist_comf,num_urban_ncomf,history_interval,&
                            lp_urb2d,       hi_urb2d,       lb_urb2d,  hgt_urb2d,            & !H multi-layer urban
+                            bw_urb2d,       sw_urb2d,                                      &
                            mh_urb2d,     stdh_urb2d,       lf_urb2d,                        & !SLUCM
                          lf_urb2d_s,       z0_urb2d,         vegfra,                        & !SLUCM
                              th_phy,            rho,          p_phy,        ust,            & !I multi-layer urban
@@ -3306,6 +3312,8 @@ end function checkIfHarvest
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(IN   ) :: lp_urb2d
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(IN   ) :: lb_urb2d
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(IN   ) :: hgt_urb2d
+     REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ),    INTENT(IN   ) :: bw_urb2d
+     REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ),    INTENT(IN   ) :: sw_urb2d
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(IN   ) :: mh_urb2d
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(IN   ) :: stdh_urb2d
      REAL, OPTIONAL, DIMENSION( ims:ime, 4, jms:jme ),                  INTENT(IN   ) :: lf_urb2d
@@ -3713,6 +3721,7 @@ END DO
                 comf_10,comf_50,comf_90, hist_comf,num_urban_ncomf,        &
                    rainbl,       swddir,       swddif,                     &
                  lp_urb2d,     lb_urb2d,    hgt_urb2d,       &
+                 bw_urb2d,     sw_urb2d,                     &
                   a_u_bep,      a_v_bep,      a_t_bep,                     &
                   a_e_bep,      b_u_bep,      b_v_bep,                     &
                   b_t_bep,      b_e_bep,      b_q_bep,      dlg_bep,       &
