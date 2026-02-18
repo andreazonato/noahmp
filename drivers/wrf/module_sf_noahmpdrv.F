@@ -11,7 +11,7 @@ CONTAINS
 !
   SUBROUTINE noahmplsm(ITIMESTEP,        YR,   JULIAN,   COSZIN,XLAT,XLONG, & ! IN : Time/Space-related
                   DZ8W,       DT,       DZS,    NSOIL,       DX,            & ! IN : Model configuration 
-	        IVGTYP,   ISLTYP,    VEGFRA,   VEGMAX,      TMN,            & ! IN : Vegetation/Soil characteristics
+	        IVGTYP, URBAN_VEGETATION,  ISLTYP,    VEGFRA,   VEGMAX,      TMN,            & ! IN : Vegetation/Soil characteristics
 		 XLAND,     XICE,XICE_THRES,  CROPCAT,                      & ! IN : Vegetation/Soil characteristics
 	       PLANTING,  HARVEST,SEASON_GDD,                               &
                  IDVEG, IOPT_CRS,  IOPT_BTR, IOPT_RUN, IOPT_SFC, IOPT_FRZ,  & ! IN : User options
@@ -98,6 +98,7 @@ CONTAINS
     INTEGER,                                         INTENT(IN   ) ::  NSOIL     ! number of soil layers
     REAL,                                            INTENT(IN   ) ::  DX        ! horizontal grid spacing [m]
     INTEGER, DIMENSION( ims:ime,          jms:jme ), INTENT(IN   ) ::  IVGTYP    ! vegetation type
+    INTEGER, DIMENSION( ims:ime,          jms:jme ), INTENT(INOUT) ::  URBAN_VEGETATION
     INTEGER, DIMENSION( ims:ime,          jms:jme ), INTENT(IN   ) ::  ISLTYP    ! soil type
     REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(IN   ) ::  VEGFRA    ! vegetation fraction []
     REAL,    DIMENSION( ims:ime ,         jms:jme ), INTENT(IN   ) ::  VEGMAX    ! annual max vegetation fraction []
@@ -922,7 +923,11 @@ CONTAINS
          IF(SF_URBAN_PHYSICS == 0 ) THEN
            VEGTYP = ISURBAN_TABLE
          ELSE
-           VEGTYP = NATURAL_TABLE  ! set urban vegetation type based on table natural
+           IF(URBAN_VEGETATION(I,J).gt.0)THEN
+             VEGTYP = URBAN_VEGETATION(I,J) ! set urban vegetation type based on table natural
+           ELSE
+             VEGTYP = NATURAL_TABLE
+           ENDIF
            FVGMAX = 0.96 
          ENDIF
 
@@ -1824,7 +1829,7 @@ SUBROUTINE PEDOTRANSFER_SR2006(nsoil,sand,clay,orgm,parameters)
     
  END SUBROUTINE PEDOTRANSFER_SR2006
 
-  SUBROUTINE NOAHMP_INIT ( MMINLU, SNOW , SNOWH , CANWAT , ISLTYP ,   IVGTYP, XLAT, &
+  SUBROUTINE NOAHMP_INIT ( MMINLU, SNOW , SNOWH , CANWAT , ISLTYP ,   IVGTYP,URBAN_VEGETATION, XLAT, &
        TSLB , SMOIS , SH2O , DZS , FNDSOILW , FNDSNOWH ,             &
        TSK, isnowxy , tvxy     ,tgxy     ,canicexy ,         TMN,     XICE,   &
        canliqxy ,eahxy    ,tahxy    ,cmxy     ,chxy     ,                     &
@@ -1885,7 +1890,8 @@ SUBROUTINE PEDOTRANSFER_SR2006(nsoil,sand,clay,orgm,parameters)
 
     INTEGER, DIMENSION( ims:ime, jms:jme ),                      &
          &   INTENT(IN)       ::     ISLTYP,  &
-                                     IVGTYP
+                                     IVGTYP,  &
+                              URBAN_VEGETATION
 
     LOGICAL, INTENT(IN)       ::     FNDSOILW,                   &
          &                           FNDSNOWH
@@ -2181,7 +2187,11 @@ SUBROUTINE PEDOTRANSFER_SR2006(nsoil,sand,clay,orgm,parameters)
 	     lai        (I,J) = max(lai(i,j),0.05)             ! at least start with 0.05 for arbitrary initialization (v3.7)
              xsaixy     (I,J) = max(0.1*lai(I,J),0.05)         ! MB: arbitrarily initialize SAI using input LAI (v3.7)
              if (urbanpt_flag) then
-                 masslai = 1000. / max(SLA_TABLE(NATURAL_TABLE),1.0) ! conversion from lai to mass  (v3.7)
+                 IF(URBAN_VEGETATION(I,J).gt.0)THEN
+                 masslai = 1000. / max(SLA_TABLE(URBAN_VEGETATION(I,J)),1.0) ! conversion from lai to mass  (v3.7)
+                 ELSE
+                 masslai = 1000. / max(SLA_TABLE(NATURAL_TABLE),1.0)
+                 ENDIF
              else
                  masslai = 1000. / max(SLA_TABLE(IVGTYP(I,J)),1.0) ! conversion from lai to mass  (v3.7)
              endif 
@@ -2991,12 +3001,13 @@ end function checkIfHarvest
 
 !------------------------------------------------------------------------------------------
 
-  SUBROUTINE noahmp_urban(sf_urban_physics,   NSOIL,         IVGTYP,  ITIMESTEP,            & ! IN : Model configuration 
+  SUBROUTINE noahmp_urban(sf_urban_physics,   NSOIL,            DZS, TSK,       TSLB,    SMOIS,  & 
+                             IVGTYP,      ITIMESTEP,                                        & ! IN : Model configuration 
                                  DT,     COSZ_URB2D,     XLAT_URB2D,                        & ! IN : Time/Space-related
                                 T3D,           QV3D,          U_PHY,      V_PHY,   SWDOWN,  & ! IN : Forcing
                              SWDDIR,         SWDDIF,                                        &
 		                GLW,          P8W3D,         RAINBL,       DZ8W,      ZNT,  & ! IN : Forcing
-                                TSK,            HFX,            QFX,         LH,   GRDFLX,  & ! IN/OUT : LSM 
+                                HFX,            QFX,         LH,   GRDFLX,  & ! IN/OUT : LSM 
 		             ALBEDO,          EMISS,           QSFC,                        & ! IN/OUT : LSM 
                             ids,ide,        jds,jde,        kds,kde,                        &
                             ims,ime,        jms,jme,        kms,kme,                        &
@@ -3018,7 +3029,8 @@ end function checkIfHarvest
                         drelr_urb2d,    drelb_urb2d,    drelg_urb2d,                        & !H urban
                       flxhumr_urb2d,  flxhumb_urb2d,  flxhumg_urb2d,                        & !H urban
                              julian,          julyr,                                        & !H urban
-                          frc_urb2d,    utype_urb2d,                                        & !I urban
+                          frc_urb2d,  fad_urb3d,   pv_frc_urb2d,   gr_frc_urb2d,   garden_frc_urb2d,     &
+                         albr_urb2d,    utype_urb2d,                                        & !I urban
                                 chs,           chs2,           cqs2,                        & !H
                       num_urban_ndm,  urban_map_zrd,  urban_map_zwd, urban_map_gd,          & !I multi-layer urban
                        urban_map_zd,  urban_map_zdf,   urban_map_bd, urban_map_wd,          & !I multi-layer urban
@@ -3036,6 +3048,9 @@ end function checkIfHarvest
                           trv_urb4d,       qr_urb4d,      qgr_urb3d,  tgr_urb3d,            & !RMS
                         drain_urb4d,  draingr_urb3d,     sfrv_urb3d, lfrv_urb3d,            & !RMS
                           dgr_urb3d,       dg_urb3d,      lfr_urb3d,  lfg_urb3d,            & !RMS
+                          tgv_urb4d,     sfgv_urb3d,     lfgv_urb3d,   qg_urb4d,            & !GARDEN
+                          tmr_11,tmr_12,tmr_13,tmr_21,tmr_22,tmr_23,                        &!WRF COMFORT
+                           comf_10,comf_50,comf_90,hist_comf,num_urban_ncomf,history_interval,&
                            lp_urb2d,       hi_urb2d,       lb_urb2d,  hgt_urb2d,            & !H multi-layer urban
                            mh_urb2d,     stdh_urb2d,       lf_urb2d,                        & !SLUCM
                          lf_urb2d_s,       z0_urb2d,         vegfra,                        & !SLUCM
@@ -3061,6 +3076,9 @@ end function checkIfHarvest
 
     INTEGER,                                         INTENT(IN   ) ::  sf_urban_physics   ! urban physics option
     INTEGER,                                         INTENT(IN   ) ::  NSOIL     ! number of soil layers
+    REAL,    DIMENSION( ims:ime, 1:nsoil, jms:jme ), INTENT(INOUT) ::  SMOIS     ! volumetric soil moisture [m3/m3]
+    REAL,    DIMENSION( ims:ime, 1:nsoil, jms:jme ), INTENT(INOUT) ::  TSLB      ! soil temperature [K]
+    REAL,    DIMENSION(1:nsoil),                     INTENT(IN   ) ::  DZS       ! thickness of soil layers [m]
     INTEGER, DIMENSION( ims:ime,          jms:jme ), INTENT(IN   ) ::  IVGTYP    ! vegetation type
     INTEGER,                                         INTENT(IN   ) ::  ITIMESTEP ! timestep number
     REAL,                                            INTENT(IN   ) ::  DT        ! timestep [s]
@@ -3099,6 +3117,11 @@ end function checkIfHarvest
 
      INTEGER,        DIMENSION( ims:ime, jms:jme ),          INTENT(IN   ) :: UTYPE_URB2D
      REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(IN   ) :: FRC_URB2D
+     REAL,           DIMENSION( ims:ime, kms:kme,jms:jme ),          INTENT(INOUT) :: FAD_URB3D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(IN   ) :: PV_FRC_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(IN   ) :: GR_FRC_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(IN   ) :: GARDEN_FRC_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(IN   ) :: ALBR_URB2D
 
      REAL, OPTIONAL, DIMENSION(1:num_roof_layers),           INTENT(IN   ) :: DZR
      REAL, OPTIONAL, DIMENSION(1:num_wall_layers),           INTENT(IN   ) :: DZB
@@ -3323,8 +3346,16 @@ end function checkIfHarvest
      REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zdf, jms:jme ),INTENT(INOUT) :: lfrv_urb3d !GRZ
      REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zdf, jms:jme ),INTENT(INOUT) :: dgr_urb3d !GRZ
      REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ),INTENT(INOUT) :: dg_urb3d !GRZ
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zdf, jms:jme ),INTENT(INOUT) :: lfr_urb3d !GRZ
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ),INTENT(INOUT) :: lfg_urb3d !GRZ
+    REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zdf, jms:jme ),INTENT(INOUT) :: lfr_urb3d !GRZ
+    REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ),INTENT(INOUT) :: lfg_urb3d !GRZ
+    REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_gd, jms:jme ), INTENT(INOUT) :: tgv_urb4d !GARDEN
+    REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_gd, jms:jme ), INTENT(INOUT) :: qg_urb4d !GARDEN
+    REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ), INTENT(INOUT) :: sfgv_urb3d !GARDEN
+    REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ), INTENT(INOUT) :: lfgv_urb3d !GARDEN
+    REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) ::tmr_11,tmr_12,tmr_13,tmr_21,tmr_22,tmr_23 ! WRF COMFORT
+    REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) ::comf_10,comf_50,comf_90 !WRF COMFORT
+    REAL, OPTIONAL, DIMENSION( ims:ime,1:num_urban_ncomf, jms:jme ), INTENT(INOUT) :: hist_comf ! WRF COMFORT
+    INTEGER,                                                           INTENT(IN   ) :: num_urban_ncomf ! WRF COMFORT
      REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: a_u_bep   !Implicit momemtum component X-direction
      REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: a_v_bep   !Implicit momemtum component Y-direction
      REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: a_t_bep   !Implicit component pot. temperature
@@ -3335,10 +3366,11 @@ end function checkIfHarvest
      REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: b_t_bep   !Explicit component pot. temperature
      REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: b_q_bep   !Implicit momemtum component Y-direction
      REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: b_e_bep   !Explicit component TKE
-     REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: vl_bep    !Fraction air volume in grid cell
-     REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: dlg_bep   !Height above ground
-     REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: sf_bep    !Fraction air at the face of grid cell
-     REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: dl_u_bep  !Length scale
+    REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: vl_bep    !Fraction air volume in grid cell
+    REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: dlg_bep   !Height above ground
+    REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: sf_bep    !Fraction air at the face of grid cell
+    REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: dl_u_bep  !Length scale
+    INTEGER,                                                           INTENT(IN   ) :: history_interval
 
 ! Local variables for multi-layer UCM
 
@@ -3655,7 +3687,10 @@ DO I=ITS,ITE
 END DO
 END DO
 
-  CALL BEP_BEM( frc_urb2d,  utype_urb2d,    itimestep,         dz8w,       &
+  CALL BEP_BEM(TSK, nsoil,dzs,tslb,smois,                        &
+               frc_urb2d,hi_urb2d,fad_urb3d,            &
+               pv_frc_urb2d, gr_frc_urb2d,   &
+         garden_frc_urb2d,   albr_urb2d,  utype_urb2d, itimestep,dz8w,     &
                        dt,        u_phy,        v_phy,                     &
                    th_phy,          rho,        p_phy,       swdown,  glw, &
                       gmt,       julday,        xlong,         xlat,       &
@@ -3673,13 +3708,17 @@ END DO
                 trv_urb4d,     qr_urb4d,    qgr_urb3d,   tgr_urb3d,        & !RMS
               drain_urb4d,draingr_urb3d,   sfrv_urb3d,  lfrv_urb3d,        & !RMS
                 dgr_urb3d,     dg_urb3d,    lfr_urb3d,   lfg_urb3d,        & !RMS
+                tgv_urb4d,   sfgv_urb3d,   lfgv_urb3d,   qg_urb4d,         & !GARDEN
+                tmr_11,tmr_12,tmr_13,tmr_21,tmr_22,tmr_23,                 & !WRF COMFORT
+                comf_10,comf_50,comf_90, hist_comf,num_urban_ncomf,        &
                    rainbl,       swddir,       swddif,                     &
-                 lp_urb2d,     hi_urb2d,     lb_urb2d,    hgt_urb2d,       &
+                 lp_urb2d,     lb_urb2d,    hgt_urb2d,       &
                   a_u_bep,      a_v_bep,      a_t_bep,                     &
                   a_e_bep,      b_u_bep,      b_v_bep,                     &
                   b_t_bep,      b_e_bep,      b_q_bep,      dlg_bep,       &
                  dl_u_bep,       sf_bep,       vl_bep,                     &
                 rl_up_urb,   rs_abs_urb,    emiss_urb,   grdflx_urb, qv3d, &
+                history_interval,                                          &
              ids,ide, jds,jde, kds,kde,                                    &
              ims,ime, jms,jme, kms,kme,                                    &
              its,ite, jts,jte, kts,kte )
