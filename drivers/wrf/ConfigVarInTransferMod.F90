@@ -26,6 +26,9 @@ contains
     type(NoahmpIO_type) , intent(inout) :: NoahmpIO
     type(noahmp_type),    intent(inout) :: noahmp
 
+    ! local
+    integer                             :: ClassIndex,VegClassMax
+
 ! --------------------------------------------------------------------- 
     associate(                                      &
               I               => NoahmpIO%I        ,&
@@ -37,6 +40,11 @@ contains
 
     ! config namelist variable
     noahmp%config%nmlist%OptDynamicVeg               = NoahmpIO%IOPT_DVEG
+    ! With dveg 3 the vegetation fraction follows the table LAI. The Noah-MP tile of an
+    ! urban cell with URBAN_VEGETATION keeps its annual maximum instead (96 %,
+    ! SHDMAX_NOAHMP in module_surface_driver), as with dveg 4, which uses the same LAI.
+    if ( (NoahmpIO%IOPT_DVEG == 3) .and. (NoahmpIO%URBAN_TILE_VEG(I,J) == 1) ) &
+       noahmp%config%nmlist%OptDynamicVeg            = 4
     noahmp%config%nmlist%OptRainSnowPartition        = NoahmpIO%IOPT_SNF
     noahmp%config%nmlist%OptSoilWaterTranspiration   = NoahmpIO%IOPT_BTR
     noahmp%config%nmlist%OptGroundResistanceEvap     = NoahmpIO%IOPT_RSF
@@ -161,8 +169,38 @@ contains
            noahmp%config%domain%VegType = NoahmpIO%NATURAL_TABLE  ! set rural vegetation type based on table natural
                                                                   ! urban is handled by explicit urban scheme outside Noah-MP
            NoahmpIO%GVFMAX(I,J)         = 0.96 * 100.0            ! unit: %
+           ! dveg 3 would take the fraction from the LAI; this tile keeps its 96 % as with
+           ! URBAN_VEGETATION (see OptDynamicVeg above)
+           if ( NoahmpIO%IOPT_DVEG == 3 ) noahmp%config%nmlist%OptDynamicVeg = 4
        endif
     endif
+
+    ! Natural tile of an urban cell with URBAN_VEGETATION: if its dominant class is barren but the
+    ! cell has vegetated classes, the tile takes the largest of them for its parameters. PhenologyMain
+    ! sets LAI and vegetation fraction to 0 for a barren class, which would cancel the vegetation
+    ! that its weighted LAI, SAI and fraction give (UrbanTileVegetation in EnergyVarInTransferMod).
+    ! A cell with only barren and ice keeps the barren class, hence LAI = 0 and vegetation fraction 0.
+    if ( NoahmpIO%URBAN_TILE_VEG(I,J) == 1 .and. noahmp%config%domain%VegType == NoahmpIO%ISBARREN_TABLE ) then
+       VegClassMax = 0
+       do ClassIndex = 1, size(NoahmpIO%URBAN_TILE_WGT,2)
+          if ( ClassIndex == NoahmpIO%ISBARREN_TABLE .or. ClassIndex == NoahmpIO%ISICE_TABLE ) cycle
+          if ( NoahmpIO%URBAN_TILE_WGT(I,ClassIndex,J) > 0.0 ) then
+             if ( VegClassMax == 0 ) then
+                VegClassMax = ClassIndex
+             elseif ( NoahmpIO%URBAN_TILE_WGT(I,ClassIndex,J) > NoahmpIO%URBAN_TILE_WGT(I,VegClassMax,J) ) then
+                VegClassMax = ClassIndex
+             endif
+          endif
+       enddo
+       if ( VegClassMax > 0 ) noahmp%config%domain%VegType = VegClassMax
+    endif
+
+    ! a land point of the water class, in practice the natural tile of an urban
+    ! cell whose URBAN_VEGETATION is water, runs as the Noah-MP lake point: water
+    ! albedo, heat capacity and conductivity, saturated surface, lake storage
+    ! instead of soil hydrology
+    if ( noahmp%config%domain%VegType == NoahmpIO%ISWATER_TABLE ) &
+       noahmp%config%domain%SurfaceType = 2
 
     ! treatment for crop point
     noahmp%config%domain%CropType = 0

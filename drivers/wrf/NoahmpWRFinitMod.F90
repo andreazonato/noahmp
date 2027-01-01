@@ -10,7 +10,8 @@ module NoahmpWRFinitMod
 
 contains
 
-  subroutine NoahmpWRFinit(NoahmpIO, MMINLU, SNOW, SNOWH, CANWAT, ISLTYP, IVGTYP, XLAT, &
+  subroutine NoahmpWRFinit(NoahmpIO, MMINLU, SNOW, SNOWH, CANWAT, ISLTYP, IVGTYP,       &
+                   URBAN_VEGETATION, XLAT,                                               &
                    TSLB,  SMOIS, SH2O,   DZS, FNDSOILW, FNDSNOWH,                       &
                    TSK, isnowxy, tvxy,  tgxy, canicexy,      TMN,   XICE,               &
                    canliqxy,    eahxy, tahxy,     cmxy,     chxy,                       &
@@ -64,7 +65,8 @@ contains
     INTEGER, INTENT(IN)                                        :: SF_URBAN_PHYSICS                      
     CHARACTER(LEN=*),                    INTENT(IN)            :: MMINLU
     REAL,    DIMENSION(NSOIL), INTENT(IN)                      :: DZS                 ! Thickness of the soil layers [m]
-    INTEGER, DIMENSION(ims:ime,jms:jme), INTENT(IN)            :: ISLTYP, IVGTYP
+    INTEGER, DIMENSION(ims:ime,jms:jme), INTENT(IN)            :: ISLTYP, IVGTYP,         &
+                                                                  URBAN_VEGETATION
     REAL   , DIMENSION(ims:ime,5,jms:jme),INTENT(IN)           :: croptype            ! crop type fraction
     REAL,    DIMENSION(ims:ime,jms:jme), INTENT(IN)            :: XLAT                ! latitude
     REAL,    DIMENSION(ims:ime,jms:jme), INTENT(IN)            :: TSK                 ! skin temperature (k)
@@ -171,6 +173,7 @@ contains
     INTEGER,                             INTENT(OUT), OPTIONAL :: STEPWTD
     ! local
     integer :: itf, jtf, I, J
+    integer :: IVGTYP_NOAHMP
 ! ----------------------------------------------------------------------------------
 
     ! initialize NoahmpIO dimension and key config variables
@@ -244,7 +247,22 @@ contains
     do I = its, itf
     
     ! input only
-    NoahmpIO%IVGTYP(I,J)               = IVGTYP(I,J)
+    IVGTYP_NOAHMP = IVGTYP(I,J)
+    NoahmpIO%URBAN_TILE_VEG(I,J) = 0
+    if ( SF_URBAN_PHYSICS > 0 ) then
+       if ( (IVGTYP_NOAHMP == NoahmpIO%ISURBAN_TABLE .or.                    &
+             IVGTYP_NOAHMP > NoahmpIO%URBTYPE_beg) .and.                     &
+            URBAN_VEGETATION(I,J) > 0 .and.                                  &
+            URBAN_VEGETATION(I,J) <= NoahmpIO%NVEG_TABLE ) then
+          IVGTYP_NOAHMP = URBAN_VEGETATION(I,J)
+          NoahmpIO%URBAN_TILE_VEG(I,J) = 1
+       endif
+    else
+       if ( IVGTYP_NOAHMP >= 51 .and. IVGTYP_NOAHMP <= 60 ) then
+          IVGTYP_NOAHMP = NoahmpIO%ISURBAN_TABLE
+       endif
+    endif
+    NoahmpIO%IVGTYP(I,J)               = IVGTYP_NOAHMP
     NoahmpIO%ISLTYP(I,J)               = ISLTYP(I,J)
     NoahmpIO%XLAT(I,J)                 = XLAT(I,J)
     NoahmpIO%TSK(I,J)                  = TSK(I,J)

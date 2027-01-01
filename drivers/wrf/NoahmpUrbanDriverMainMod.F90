@@ -8,10 +8,15 @@ module NoahmpUrbanDriverMainMod
  
   implicit none
   
+  ! Whether BEP-BEM's garden has been given its soil and plant from the
+  ! Noah-MP table (GARDEN_SOILTYP, GARDEN_VEGTYP); done once, the table is fixed.
+  logical, save :: garden_land_from_table = .false.
+  
 contains
 
-  subroutine noahmp_urban(NoahmpIO, sf_urban_physics,  NSOIL, IVGTYP,  ITIMESTEP,           & ! IN : Model configuration 
-                                 DT,     COSZ_URB2D,     XLAT_URB2D,                        & ! IN : Time/Space-related
+  subroutine noahmp_urban(NoahmpIO, sf_urban_physics,  NSOIL, DZS, TSLB, SMOIS, SH2O,       &
+                             IVGTYP,  ITIMESTEP,                                           & ! IN : Model configuration 
+                                 DT,            XTIME,     COSZ_URB2D,     XLAT_URB2D,       & ! IN : Time/Space-related
                                 T3D,           QV3D,          U_PHY,      V_PHY,   SWDOWN,  & ! IN : Forcing
                              SWDDIR,         SWDDIF,                                        &
 		                GLW,          P8W3D,         RAINBL,       DZ8W,      ZNT,  & ! IN : Forcing
@@ -39,24 +44,33 @@ contains
                        tvg_urb2d,      xxxvg_urb2d,    tvgl_urb3d,     smg_urb3d, tt_urb2d, & !H urban
                       cmcg_urb2d, flxhumvg_urb2d, flxhumt_urb2d,                            & !H urban
                              julian,          julyr,                                        & !H urban
-                          frc_urb2d,    utype_urb2d,                                        & !I urban
+	                          frc_urb2d,   fad_urb3d, pv_frc_urb2d, gr_frc_urb2d,              &
+		                   garden_frc_urb2d, tree_frc_urb2d, lai_tree_urb2d, lev_tree_urb2d,   &
+		                      albr_urb2d,                                                          &
+	                      albg_urb2d,      albb_urb2d,    epsr_urb2d, epsg_urb2d, epsb_urb2d, &
+	                  textile_frc_urb2d,textile_level_urb2d,                              &
+	                     aksr_urb2d,aksb_urb2d,aksg_urb2d,                                &
+	                     capr_urb2d,capb_urb2d,capg_urb2d,                                &
+                         aksr_urb3d,aksb_urb3d,capr_urb3d,capb_urb3d,                    &
+                         roof_dz_urb3d,wall_dz_urb3d,thickr_urb2d,thickb_urb2d,ac_frc_urb2d, &
+                         utype_urb2d,                                                        & !I urban
                                 chs,           chs2,           cqs2,                        & !H
-                      num_urban_ndm,  urban_map_zrd,  urban_map_zwd, urban_map_gd,          & !I multi-layer urban
+                      num_urban_ndm,num_urban_nwr,urban_map_zrd,urban_map_zwd,urban_map_gd, & !I multi-layer urban
                        urban_map_zd,  urban_map_zdf,   urban_map_bd, urban_map_wd,          & !I multi-layer urban
                       urban_map_gbd,  urban_map_fbd, urban_map_zgrd,                        & !I multi-layer urban
                        num_urban_hi,                                                        & !I multi-layer urban
-                          trb_urb4d,      tw1_urb4d,      tw2_urb4d,  tgb_urb4d,            & !H multi-layer urban
-                         tlev_urb3d,     qlev_urb3d,                                        & !H multi-layer urban
-                       tw1lev_urb3d,   tw2lev_urb3d,                                        & !H multi-layer urban
-                        tglev_urb3d,    tflev_urb3d,                                        & !H multi-layer urban
+                          tgb_urb4d,            & !H multi-layer urban
                         sf_ac_urb3d,    lf_ac_urb3d,    cm_ac_urb3d,                        & !H multi-layer urban
                        sfvent_urb3d,   lfvent_urb3d,                                        & !H multi-layer urban
-                       sfwin1_urb3d,   sfwin2_urb3d,                                        & !H multi-layer urban
-                         sfw1_urb3d,     sfw2_urb3d,      sfr_urb3d,  sfg_urb3d,            & !H multi-layer urban
+                         sfr_urb3d,  sfg_urb3d,            & !H multi-layer urban
                         ep_pv_urb3d,     t_pv_urb3d,                                        & !RMS
-                          trv_urb4d,       qr_urb4d,      qgr_urb3d,  tgr_urb3d,            & !RMS
+                          qgr_urb3d,  tgr_urb3d,            & !RMS
                         drain_urb4d,  draingr_urb3d,     sfrv_urb3d, lfrv_urb3d,            & !RMS
                           dgr_urb3d,       dg_urb3d,      lfr_urb3d,  lfg_urb3d,            & !RMS
+                          tgv_urb4d,     sfgv_urb3d,     lfgv_urb3d,   qg_urb4d,            & !GARDEN
+                          t_text_urb3d,  sftt_urb3d,     sftb_urb3d,                       & !textile
+                          tmr_11,tmr_12,tmr_13,tmr_21,tmr_22,tmr_23,                        & !WRF COMFORT
+                          comf_10,comf_50,comf_90,hist_comf,num_urban_ncomf,history_interval,&
                            lp_urb2d,       hi_urb2d,       lb_urb2d,  hgt_urb2d,            & !H multi-layer urban
                            mh_urb2d,     stdh_urb2d,       lf_urb2d,                        & !SLUCM
                          lf_urb2d_s,       z0_urb2d,         vegfra,                        & !SLUCM
@@ -65,14 +79,24 @@ contains
                             a_u_bep,        a_v_bep,        a_t_bep,    a_q_bep,            & !O multi-layer urban
                             a_e_bep,        b_u_bep,        b_v_bep,                        & !O multi-layer urban
                             b_t_bep,        b_q_bep,        b_e_bep,    dlg_bep,            & !O multi-layer urban
-                           dl_u_bep,         sf_bep,         vl_bep                         & !O multi-layer urban
+                           dl_u_bep,         sf_bep,         vl_bep,   BW_URB2D, SW_URB2D, & !O multi-layer urban
+                           urban_morphology_type,use_wudapt_lcz,km_opt,veg_runoff_urb2d,draingd_urb3d,acwater_urb3d,imp_runoff_urb2d, &
+                           tsroad_urb2d,tsroof_urb2d,comf_shaded_urb2d,comf_exposed_urb2d,                         &
+                           t2g_urb2d,t2r_urb2d,tcan_urb2d,ucan_urb2d,qcan_urb2d,ustm,  &
+                           tgb_crown_urb4d,tgv_crown_urb4d,qg_crown_urb4d,dg_crown_urb3d, &
+                           tsimp_urb2d,tsimp_open_urb2d,tsimp_crown_urb2d,           & !ESK floor surfaces
+                           tsgarden_urb2d,tsgarden_open_urb2d,tsgarden_crown_urb2d,  & !ESK
+                           lad_tree_urb3d,                                           & !ESK tree LAD per level
+                           tree_water_urb2d,                                         & !ESK water on the tree leaves
+                           tsroad_open_urb2d,tsroad_crown_urb2d,domain_id,current_timestr,last_step, &
+                           wb_frc_urb2d,twb_urb4d,tgwb_urb4d,tswb_urb2d,wb_use_urb2d,tree_beam_opt  &      !ESK namelist switch tree_beam_opt (1 ray traced, 0 analytic shade + Beer)
                  )
 
-  USE module_sf_urban,    only: urban
-  USE module_sf_bep,      only: bep
-  USE module_sf_bep_bem,  only: bep_bem
+  USE module_sf_urban,    only: urban, TREE_ROOT_LAYERS, GARDEN_SOILTYP, GARDEN_VEGTYP
+  USE module_sf_bep_bem,  only: bep_bem, compute_root_zone_stress, set_garden_land_parameters, &
+       distribute_root_water_uptake, latent_bep => latent
   USE module_ra_gfdleta,  only: cal_mon_day
-  USE module_model_constants, only: KARMAN, CP, XLV
+  USE module_model_constants, only: KARMAN, CP, XLV, RHOWATER
   USE NoahmpIOVarType,    only: NoahmpIO_type
 
 !----------------------------------------------------------------
@@ -82,9 +106,32 @@ contains
     type(NoahmpIO_type), intent(in) :: NoahmpIO
     INTEGER,                                         INTENT(IN   ) ::  sf_urban_physics   ! urban physics option
     INTEGER,                                         INTENT(IN   ) ::  NSOIL     ! number of soil layers
+    REAL,    DIMENSION(1:nsoil),                     INTENT(IN   ) ::  DZS       ! thickness of soil layers [m]
+    REAL,    DIMENSION( ims:ime, 1:nsoil, jms:jme ), INTENT(IN   ) ::  TSLB      ! soil temperature [K]
+    REAL,    DIMENSION( ims:ime, 1:nsoil, jms:jme ), INTENT(INOUT) ::  SMOIS     ! volumetric soil moisture [m3/m3]
+    REAL,    DIMENSION( ims:ime, 1:nsoil, jms:jme ), INTENT(INOUT) ::  SH2O      ! volumetric liquid soil moisture [m3/m3]
     INTEGER, DIMENSION( ims:ime,          jms:jme ), INTENT(IN   ) ::  IVGTYP    ! vegetation type
     INTEGER,                                         INTENT(IN   ) ::  ITIMESTEP ! timestep number
+    INTEGER,                                         INTENT(IN   ) ::  urban_morphology_type
+    INTEGER,                                         INTENT(IN   ) ::  use_wudapt_lcz
+    REAL, OPTIONAL, INTENT(INOUT) :: veg_runoff_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: draingd_urb3d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: acwater_urb3d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: imp_runoff_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: tsroad_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: tsroof_urb2d(ims:ime,jms:jme)
+    ! Median thermal comfort under the tree canopy and outside it.
+    REAL, OPTIONAL, INTENT(INOUT) :: t2g_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: t2r_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: tcan_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: ucan_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: qcan_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: comf_shaded_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: comf_exposed_urb2d(ims:ime,jms:jme)
+    INTEGER, OPTIONAL,                               INTENT(IN   ) ::  km_opt    ! dynamics option: friction velocity of the rural stress, diagnostics
+    REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),   INTENT(IN   ) ::  ustm      ! surface layer's u* without the convective velocity scale
     REAL,                                            INTENT(IN   ) ::  DT        ! timestep [s]
+    REAL,                                            INTENT(IN   ) ::  XTIME     ! forecast time [min]
     REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(IN   ) ::  COSZ_URB2D
     REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(IN   ) ::  XLAT_URB2D
     REAL,    DIMENSION( ims:ime, kms:kme, jms:jme ), INTENT(IN   ) ::  T3D       ! 3D atmospheric temperature valid at mid-levels [K]
@@ -120,6 +167,27 @@ contains
 
      INTEGER,        DIMENSION( ims:ime, jms:jme ),          INTENT(IN   ) :: UTYPE_URB2D
      REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(IN   ) :: FRC_URB2D
+     REAL,           DIMENSION( ims:ime, kms:kme, jms:jme ), INTENT(INOUT) :: FAD_URB3D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: PV_FRC_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: GR_FRC_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: GARDEN_FRC_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: TREE_FRC_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: LAI_TREE_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: LEV_TREE_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: ALBR_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: ALBG_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: ALBB_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: EPSR_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: EPSG_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: EPSB_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: TEXTILE_FRC_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: TEXTILE_LEVEL_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: AKSR_URB2D,AKSB_URB2D,AKSG_URB2D
+     REAL,           DIMENSION( ims:ime, jms:jme ),          INTENT(INOUT) :: CAPR_URB2D,CAPB_URB2D,CAPG_URB2D
+     REAL, DIMENSION(ims:ime,1:num_urban_nwr,jms:jme), INTENT(INOUT) :: &
+          AKSR_URB3D,AKSB_URB3D,CAPR_URB3D,CAPB_URB3D,ROOF_DZ_URB3D,WALL_DZ_URB3D
+     REAL, DIMENSION(ims:ime,jms:jme), INTENT(INOUT) :: THICKR_URB2D,THICKB_URB2D
+     REAL, DIMENSION(ims:ime,jms:jme), INTENT(INOUT) :: AC_FRC_URB2D
 
      REAL, OPTIONAL, DIMENSION(1:num_roof_layers),           INTENT(IN   ) :: DZR
      REAL, OPTIONAL, DIMENSION(1:num_wall_layers),           INTENT(IN   ) :: DZB
@@ -151,6 +219,7 @@ contains
      REAL    :: DELT_URB     ! time step                              [s]
      REAL    :: SSGD_URB     ! downward direct short wave radiation   [W/m/m]
      REAL    :: SSGQ_URB     ! downward diffuse short wave radiation  [W/m/m]
+     REAL    :: GARDEN_SOIL(7), GARDEN_PLANT(5), GARDEN_LAI(12)  ! garden classes from the table
      REAL    :: XLAT_URB     ! latitude                               [deg]
      REAL    :: COSZ_URB     ! cosz
      REAL    :: OMG_URB      ! hour angle
@@ -287,8 +356,21 @@ contains
 
 ! Local variables
 
-     INTEGER :: I,J,K
+     INTEGER :: I,J,K,NS
+     INTEGER :: ISLTYP_URB
      REAL :: Q1
+     REAL :: SMCWLT_URB
+     REAL :: SMCREF_URB
+     REAL, DIMENSION(ims:ime,jms:jme) :: BETA_URB2D
+     REAL, DIMENSION(ims:ime,jms:jme) :: BTQ_URB2D
+     REAL, DIMENSION(ims:ime,jms:jme) :: TREE_SMCWLT_URB2D
+     REAL, DIMENSION(ims:ime,jms:jme) :: TREE_SMCREF_URB2D
+     REAL, DIMENSION(ims:ime,jms:jme) :: TREE_AVAIL_URB2D !ESK root water above wilting [m]; < 0 unknown
+     REAL, DIMENSION(1:NSOIL) :: TREE_UPTAKE_DEPTH
+     REAL, DIMENSION(1:NSOIL) :: SH2O_COL
+     LOGICAL :: tab_ok
+     INTEGER :: ntab_wlt, ntab_ref, nroot_l
+     REAL :: TREE_DEMAND_DEPTH,TREE_SHARE
 
 ! Noah UA changes
 
@@ -304,7 +386,7 @@ contains
      REAL, OPTIONAL,                                                    INTENT(IN   ) :: GMT
      INTEGER, OPTIONAL,                                                 INTENT(IN   ) :: JULDAY
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(IN   ) :: XLAT, XLONG
-     INTEGER,                                                           INTENT(IN   ) :: num_urban_ndm
+     INTEGER,                                                           INTENT(IN   ) :: num_urban_ndm,num_urban_nwr
      INTEGER,                                                           INTENT(IN   ) :: urban_map_zrd
      INTEGER,                                                           INTENT(IN   ) :: urban_map_zwd
      INTEGER,                                                           INTENT(IN   ) :: urban_map_gd
@@ -327,31 +409,16 @@ contains
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(IN   ) :: z0_urb2d
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(IN   ) :: vegfra
 
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zrd, jms:jme ),    INTENT(INOUT) :: trb_urb4d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zwd, jms:jme ),    INTENT(INOUT) :: tw1_urb4d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zwd, jms:jme ),    INTENT(INOUT) :: tw2_urb4d
      REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_gd , jms:jme ),    INTENT(INOUT) :: tgb_urb4d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_bd , jms:jme ),    INTENT(INOUT) :: tlev_urb3d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_bd , jms:jme ),    INTENT(INOUT) :: qlev_urb3d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_wd , jms:jme ),    INTENT(INOUT) :: tw1lev_urb3d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_wd , jms:jme ),    INTENT(INOUT) :: tw2lev_urb3d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_gbd, jms:jme ),    INTENT(INOUT) :: tglev_urb3d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_fbd, jms:jme ),    INTENT(INOUT) :: tflev_urb3d
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(INOUT) :: lf_ac_urb3d
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(INOUT) :: sf_ac_urb3d
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(INOUT) :: cm_ac_urb3d
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(INOUT) :: sfvent_urb3d
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ),                     INTENT(INOUT) :: lfvent_urb3d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_wd , jms:jme ),    INTENT(INOUT) :: sfwin1_urb3d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_wd , jms:jme ),    INTENT(INOUT) :: sfwin2_urb3d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zd , jms:jme ),    INTENT(INOUT) :: sfw1_urb3d
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zd , jms:jme ),    INTENT(INOUT) :: sfw2_urb3d
      REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zdf, jms:jme ),    INTENT(INOUT) :: sfr_urb3d
      REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ),    INTENT(INOUT) :: sfg_urb3d
      REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) :: ep_pv_urb3d !GRZ
      REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zdf, jms:jme ), INTENT(INOUT) :: t_pv_urb3d !GRZ
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zgrd, jms:jme ),INTENT(INOUT) :: trv_urb4d !GRZ
-     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zgrd, jms:jme ),INTENT(INOUT) :: qr_urb4d !GRZ
      REAL, OPTIONAL, DIMENSION( ims:ime,jms:jme ), INTENT(INOUT) :: qgr_urb3d  !GRZ
      REAL, OPTIONAL, DIMENSION( ims:ime,jms:jme ), INTENT(INOUT) :: tgr_urb3d  !GRZ
      REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zdf, jms:jme ),INTENT(INOUT) :: drain_urb4d !GRZ
@@ -362,6 +429,44 @@ contains
      REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ),INTENT(INOUT) :: dg_urb3d !GRZ
      REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_zdf, jms:jme ),INTENT(INOUT) :: lfr_urb3d !GRZ
      REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ),INTENT(INOUT) :: lfg_urb3d !GRZ
+     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_gd, jms:jme ), INTENT(INOUT) :: tgv_urb4d !GARDEN
+     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_gd, jms:jme ), INTENT(INOUT) :: qg_urb4d !GARDEN
+    ! Floor beneath street-tree crowns (floor tiles of BEP-BEM): restart state of
+    ! the crown tile and the radiative temperature of each floor tile.
+     REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_gd, jms:jme ), INTENT(INOUT) :: tgb_crown_urb4d
+    REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_gd, jms:jme ), INTENT(INOUT) :: tgv_crown_urb4d
+    REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_gd, jms:jme ), INTENT(INOUT) :: qg_crown_urb4d
+    REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ), INTENT(INOUT) :: dg_crown_urb3d
+   ! !ESK History outputs of the floor surface temperatures (impervious road and garden: street mean,
+   ! open floor, floor beneath the crowns), filled from the prognostic floor tiles. LAD_TREE_URB3D:
+   ! the trees' leaf area density on the input levels (an input).
+   REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) :: tsimp_urb2d,tsimp_open_urb2d,tsimp_crown_urb2d !ESK
+   REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) :: tsgarden_urb2d,tsgarden_open_urb2d,tsgarden_crown_urb2d !ESK
+   REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_hi, jms:jme ), INTENT(INOUT) :: lad_tree_urb3d !ESK
+   REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) :: tree_water_urb2d !ESK water on the tree leaves (TREE_INTERCEPTION)
+    REAL, OPTIONAL, INTENT(INOUT) :: tsroad_open_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: tsroad_crown_urb2d(ims:ime,jms:jme)
+    INTEGER, OPTIONAL, INTENT(IN) :: domain_id   ! grid number (file of the BEP-BEM view factors)
+    LOGICAL, OPTIONAL, INTENT(IN) :: last_step   ! last step of the run (BEP-BEM restart state)
+    ! Urban water bodies (BEP-BEM): resolved fraction of the street, views of the water columns, two diagnostics.
+    REAL, OPTIONAL, INTENT(INOUT) :: wb_frc_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_gd, jms:jme ), INTENT(INOUT) :: twb_urb4d
+    REAL, OPTIONAL, DIMENSION( ims:ime, 1:urban_map_gd, jms:jme ), INTENT(INOUT) :: tgwb_urb4d
+    REAL, OPTIONAL, INTENT(INOUT) :: tswb_urb2d(ims:ime,jms:jme)
+    REAL, OPTIONAL, INTENT(INOUT) :: wb_use_urb2d(ims:ime,jms:jme)
+    CHARACTER(LEN=*), OPTIONAL, INTENT(IN) :: current_timestr   ! date of the start of the step (BEP-BEM restart state)
+    INTEGER, OPTIONAL, INTENT(IN) :: tree_beam_opt  !ESK namelist switch tree_beam_opt (1 ray traced, 0 analytic shade + Beer)
+     REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ), INTENT(INOUT) :: sfgv_urb3d !GARDEN
+     REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ), INTENT(INOUT) :: lfgv_urb3d !GARDEN
+     REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ), INTENT(INOUT) :: t_text_urb3d !textile
+     REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ), INTENT(INOUT) :: sftt_urb3d !textile
+     REAL, OPTIONAL, DIMENSION( ims:ime, 1:num_urban_ndm, jms:jme ), INTENT(INOUT) :: sftb_urb3d !textile
+     REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) :: tmr_11,tmr_12,tmr_13,tmr_21,tmr_22,tmr_23
+     REAL, OPTIONAL, DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) :: comf_10,comf_50,comf_90
+     REAL, OPTIONAL, DIMENSION( ims:ime,1:num_urban_ncomf, jms:jme ), INTENT(INOUT) :: hist_comf
+     INTEGER, INTENT(IN) :: num_urban_ncomf
+     INTEGER, INTENT(IN) :: history_interval
+     REAL, OPTIONAL, DIMENSION( ims:ime,1:num_urban_ndm,jms:jme ), INTENT(INOUT) :: BW_URB2D,SW_URB2D
      REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: a_u_bep   !Implicit momemtum component X-direction
      REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: a_v_bep   !Implicit momemtum component Y-direction
      REAL, OPTIONAL, DIMENSION( ims:ime, kms:kme, jms:jme ),            INTENT(INOUT) :: a_t_bep   !Implicit component pot. temperature
@@ -390,6 +495,7 @@ contains
      REAL,    DIMENSION( its:ite, jts:jte) :: GRDFLX_URB
 
      REAL :: SIGMA_SB,RL_UP_RURAL,RL_UP_TOT,RS_ABS_TOT,UMOM,VMOM
+     REAL :: UST_STR
      REAL :: r1,r2,r3
      REAL :: CMR_URB, CHR_URB, CMC_URB, CHC_URB, CMGR_URB, CHGR_URB
      REAL :: frc_urb,lb_urb
@@ -418,12 +524,13 @@ JLOOP : DO J = jts, jte
 
 ILOOP : DO I = its, ite
 
-  IF( IVGTYP(I,J) == NoahmpIO%ISURBAN_TABLE .or. IVGTYP(I,J) == NoahmpIO%LCZ_1_TABLE .or. &
+  IF(( IVGTYP(I,J) == NoahmpIO%ISURBAN_TABLE .or. IVGTYP(I,J) == NoahmpIO%LCZ_1_TABLE .or. &
       IVGTYP(I,J) == NoahmpIO%LCZ_2_TABLE   .or. IVGTYP(I,J) == NoahmpIO%LCZ_3_TABLE .or. &
       IVGTYP(I,J) == NoahmpIO%LCZ_4_TABLE   .or. IVGTYP(I,J) == NoahmpIO%LCZ_5_TABLE .or. &
       IVGTYP(I,J) == NoahmpIO%LCZ_6_TABLE   .or. IVGTYP(I,J) == NoahmpIO%LCZ_7_TABLE .or. &
       IVGTYP(I,J) == NoahmpIO%LCZ_8_TABLE   .or. IVGTYP(I,J) == NoahmpIO%LCZ_9_TABLE .or. &
-      IVGTYP(I,J) == NoahmpIO%LCZ_10_TABLE  .or. IVGTYP(I,J) == NoahmpIO%LCZ_11_TABLE ) THEN
+      IVGTYP(I,J) == NoahmpIO%LCZ_10_TABLE  .or. IVGTYP(I,J) == NoahmpIO%LCZ_11_TABLE ) &
+      .AND. UTYPE_URB2D(I,J) .GT. 0 ) THEN
 
     UTYPE_URB = UTYPE_URB2D(I,J) !urban type (low, high or industrial)
 
@@ -662,41 +769,14 @@ ENDIF                                   ! sf_urban_physics = 1 block
 
 IF (SF_URBAN_PHYSICS == 2) THEN
 
-DO J=JTS,JTE
-DO I=ITS,ITE
-
-  EMISS_URB(I,J)       = 0.
-  RL_UP_URB(I,J)       = 0.
-  RS_ABS_URB(I,J)      = 0.
-  GRDFLX_URB(I,J)      = 0.
-  B_Q_BEP(I,KTS:KTE,J) = 0.
-
-END DO
-END DO
-
-  CALL BEP(frc_urb2d,  utype_urb2d, itimestep,       dz8w,         &
-                  dt,        u_phy,     v_phy,                     &
-              th_phy,          rho,     p_phy,     swdown,    glw, &
-                 gmt,       julday,     xlong,       xlat,         &
-          declin_urb,   cosz_urb2d, omg_urb2d,                     &
-       num_urban_ndm, urban_map_zrd, urban_map_zwd, urban_map_gd,  &
-        urban_map_zd, urban_map_zdf,  urban_map_bd, urban_map_wd,  &
-       urban_map_gbd, urban_map_fbd,  num_urban_hi,                &
-           trb_urb4d,    tw1_urb4d, tw2_urb4d,  tgb_urb4d,         &
-          sfw1_urb3d,   sfw2_urb3d, sfr_urb3d,  sfg_urb3d,         &
-            lp_urb2d,     hi_urb2d,  lb_urb2d,  hgt_urb2d,         &
-             a_u_bep,      a_v_bep,   a_t_bep,                     &
-             a_e_bep,      b_u_bep,   b_v_bep,                     &
-             b_t_bep,      b_e_bep,   b_q_bep,    dlg_bep,         &
-            dl_u_bep,       sf_bep,    vl_bep,                     &
-           rl_up_urb,   rs_abs_urb, emiss_urb, grdflx_urb,         &
-         ids,ide, jds,jde, kds,kde,                                &
-         ims,ime, jms,jme, kms,kme,                                &
-         its,ite, jts,jte, kts,kte )
-
-ENDIF ! SF_URBAN_PHYSICS == 2
-
-IF (SF_URBAN_PHYSICS == 3) THEN
+tab_ok = ALLOCATED(NoahmpIO%SMCWLT_TABLE) .AND. ALLOCATED(NoahmpIO%SMCREF_TABLE)
+ntab_wlt = 0
+ntab_ref = 0
+IF (tab_ok) THEN
+  ntab_wlt = SIZE(NoahmpIO%SMCWLT_TABLE)
+  ntab_ref = SIZE(NoahmpIO%SMCREF_TABLE)
+ENDIF
+nroot_l = MIN(NSOIL,TREE_ROOT_LAYERS)
 
 DO J=JTS,JTE
 DO I=ITS,ITE
@@ -706,44 +786,137 @@ DO I=ITS,ITE
   RS_ABS_URB(I,J)      = 0.
   GRDFLX_URB(I,J)      = 0.
   B_Q_BEP(I,KTS:KTE,J) = 0.
+  BETA_URB2D(I,J)      = 1.e-7
+  BTQ_URB2D(I,J)       = 0.
+  TREE_SMCWLT_URB2D(I,J) = 1.
+  TREE_SMCREF_URB2D(I,J) = 1.
+  TREE_AVAIL_URB2D(I,J)  = -1. !ESK no limit unless the soil class is known
+
+  ISLTYP_URB = NoahmpIO%ISLTYP(I,J)
+  IF (tab_ok .AND. &
+      ISLTYP_URB >= 1 .AND. ISLTYP_URB <= ntab_wlt .AND.         &
+      ISLTYP_URB <= ntab_ref) THEN
+    SMCWLT_URB = NoahmpIO%SMCWLT_TABLE(ISLTYP_URB)
+    SMCREF_URB = NoahmpIO%SMCREF_TABLE(ISLTYP_URB)
+    TREE_SMCWLT_URB2D(I,J) = SMCWLT_URB
+    TREE_SMCREF_URB2D(I,J) = SMCREF_URB
+    SH2O_COL(1:NSOIL) = SH2O(I,1:NSOIL,J)
+    CALL compute_root_zone_stress(NSOIL,DZS,SH2O_COL, &
+         SMCWLT_URB,SMCREF_URB,1,nroot_l,BETA_URB2D(I,J))
+    !ESK the water the tree roots can take: the liquid water above the wilting point
+    ! in the root layers [m], the most DISTRIBUTE_ROOT_WATER_UPTAKE can withdraw
+    ! (TREE_WATER_STRESS 0 limits the trees' transpiration to it)
+    TREE_AVAIL_URB2D(I,J) = 0.
+    DO NS = 1, MIN(NSOIL,TREE_ROOT_LAYERS)
+      TREE_AVAIL_URB2D(I,J) = TREE_AVAIL_URB2D(I,J) + MAX(0.,SH2O(I,NS,J)-SMCWLT_URB)*MAX(DZS(NS),0.)
+    END DO
+  ENDIF
 
 END DO
 END DO
 
-  CALL BEP_BEM( frc_urb2d,  utype_urb2d,    itimestep,         dz8w,       &
-                       dt,        u_phy,        v_phy,                     &
-                   th_phy,          rho,        p_phy,       swdown,  glw, &
-                      gmt,       julday,        xlong,         xlat,       &
-               declin_urb,   cosz_urb2d,    omg_urb2d,                     &
-            num_urban_ndm, urban_map_zrd, urban_map_zwd, urban_map_gd,     &
+  ! The garden is made of the land model's own classes when URBPARM names them:
+  ! one soil and one plant for the garden in the canyon and the land around it.
+  IF (.NOT. garden_land_from_table) THEN
+    GARDEN_SOIL = -1.
+    GARDEN_PLANT = -1.
+    GARDEN_LAI = -1.
+    IF (GARDEN_SOILTYP > 0) THEN
+      IF (GARDEN_SOILTYP > SIZE(NoahmpIO%SMCMAX_TABLE)) &
+        CALL wrf_error_fatal('GARDEN_SOILTYP is not a soil class of the Noah-MP table')
+      GARDEN_SOIL = (/ NoahmpIO%SMCWLT_TABLE(GARDEN_SOILTYP), NoahmpIO%SMCMAX_TABLE(GARDEN_SOILTYP), &
+                       NoahmpIO%SMCREF_TABLE(GARDEN_SOILTYP), NoahmpIO%BEXP_TABLE(GARDEN_SOILTYP),   &
+                       NoahmpIO%PSISAT_TABLE(GARDEN_SOILTYP), NoahmpIO%DKSAT_TABLE(GARDEN_SOILTYP),  &
+                       NoahmpIO%QUARTZ_TABLE(GARDEN_SOILTYP) /)
+    ENDIF
+    IF (GARDEN_VEGTYP > 0) THEN
+      IF (GARDEN_VEGTYP > NoahmpIO%NVEG_TABLE) &
+        CALL wrf_error_fatal('GARDEN_VEGTYP is not a vegetation class of the Noah-MP table')
+      GARDEN_PLANT = (/ NoahmpIO%RS_TABLE(GARDEN_VEGTYP), NoahmpIO%RGL_TABLE(GARDEN_VEGTYP),     &
+                        NoahmpIO%HS_TABLE(GARDEN_VEGTYP), NoahmpIO%TOPT_TABLE(GARDEN_VEGTYP),    &
+                        NoahmpIO%Z0MVT_TABLE(GARDEN_VEGTYP) /)
+      GARDEN_LAI = NoahmpIO%LAIM_TABLE(GARDEN_VEGTYP,1:12)
+    ENDIF
+    CALL set_garden_land_parameters(GARDEN_SOIL, GARDEN_PLANT, GARDEN_LAI)
+    garden_land_from_table = .TRUE.
+  ENDIF
+  ! BEP-BEM keeps its work arrays and states in module variables (wk_pool, the cell pools,
+  ! bep_states), one copy for all the tiles: the threaded tiles of the surface driver call it one at a time
+!$omp critical (bep_bem)
+  CALL BEP_BEM( TSK, nsoil, dzs, tslb, smois, beta_urb2d, btq_urb2d,        &
+              BW_URB2D, SW_URB2D, frc_urb2d, hi_urb2d,                     &
+	              FAD_URB3D, PV_FRC_URB2D, GR_FRC_URB2D,                      &
+		              GARDEN_FRC_URB2D, TREE_FRC_URB2D, LAI_TREE_URB2D,      &
+		              LEV_TREE_URB2D, ALBR_URB2D,                                 &
+	              ALBG_URB2D, ALBB_URB2D, EPSR_URB2D, EPSG_URB2D, EPSB_URB2D, &
+	              TEXTILE_FRC_URB2D, TEXTILE_LEVEL_URB2D,                     &
+              AKSR_URB2D, AKSB_URB2D, AKSG_URB2D,                         &
+              CAPR_URB2D, CAPB_URB2D, CAPG_URB2D,                         &
+              AKSR_URB3D, AKSB_URB3D, CAPR_URB3D, CAPB_URB3D,             &
+              ROOF_DZ_URB3D, WALL_DZ_URB3D, THICKR_URB2D, THICKB_URB2D,   &
+              AC_FRC_URB2D,                                               &
+              utype_urb2d, itimestep, dz8w, dt, u_phy, v_phy,             &
+              th_phy, rho, p_phy, swdown, glw,                            &
+              gmt, julday, xlong, xlat,                                   &
+              declin_urb, cosz_urb2d, omg_urb2d,                          &
+            num_urban_ndm,num_urban_nwr,urban_map_zrd,urban_map_zwd,urban_map_gd, &
              urban_map_zd, urban_map_zdf,  urban_map_bd, urban_map_wd,     &
             urban_map_gbd, urban_map_fbd,  urban_map_zgrd,num_urban_hi,    &
-                trb_urb4d,    tw1_urb4d,    tw2_urb4d,    tgb_urb4d,       &
-               tlev_urb3d,   qlev_urb3d, tw1lev_urb3d, tw2lev_urb3d,       &
-              tglev_urb3d,  tflev_urb3d,  sf_ac_urb3d,  lf_ac_urb3d,       &
+                tgb_urb4d,       &
+              sf_ac_urb3d,  lf_ac_urb3d,       &
               cm_ac_urb3d, sfvent_urb3d, lfvent_urb3d,                     &
-             sfwin1_urb3d, sfwin2_urb3d,                                   &
-               sfw1_urb3d,   sfw2_urb3d,    sfr_urb3d,    sfg_urb3d,       &
+               sfr_urb3d,    sfg_urb3d,       &
               ep_pv_urb3d,   t_pv_urb3d,                                   & !RMS
-                trv_urb4d,     qr_urb4d,    qgr_urb3d,   tgr_urb3d,        & !RMS
+                qgr_urb3d,   tgr_urb3d,        & !RMS
               drain_urb4d,draingr_urb3d,   sfrv_urb3d,  lfrv_urb3d,        & !RMS
                 dgr_urb3d,     dg_urb3d,    lfr_urb3d,   lfg_urb3d,        & !RMS
+                tgv_urb4d,   sfgv_urb3d,  lfgv_urb3d,     qg_urb4d,        & !GARDEN
+             t_text_urb3d,   sftt_urb3d,  sftb_urb3d,                      & !textile
+                  tmr_11,       tmr_12,       tmr_13,       tmr_21,        &
+                  tmr_22,       tmr_23,                                      &
+                 comf_10,      comf_50,      comf_90,    hist_comf,        &
+             num_urban_ncomf,                                                   &
                    rainbl,       swddir,       swddif,                     &
-                 lp_urb2d,     hi_urb2d,     lb_urb2d,    hgt_urb2d,       &
                   a_u_bep,      a_v_bep,      a_t_bep,                     &
                   a_e_bep,      b_u_bep,      b_v_bep,                     &
                   b_t_bep,      b_e_bep,      b_q_bep,      dlg_bep,       &
                  dl_u_bep,       sf_bep,       vl_bep,                     &
                 rl_up_urb,   rs_abs_urb,    emiss_urb,   grdflx_urb, qv3d, &
+             XTIME,history_interval,                                        &
              ids,ide, jds,jde, kds,kde,                                    &
              ims,ime, jms,jme, kms,kme,                                    &
-             its,ite, jts,jte, kts,kte )
+             its,ite, jts,jte, kts,kte, urban_morphology_type, km_opt=km_opt, &
+             use_wudapt_lcz=use_wudapt_lcz,veg_runoff_urb2d=veg_runoff_urb2d,draingd_urb3d=draingd_urb3d,acwater_urb3d=acwater_urb3d, &
+                imp_runoff_urb2d=imp_runoff_urb2d,tsroad_urb2d=tsroad_urb2d,     &
+                tsroof_urb2d=tsroof_urb2d,                                       &
+                t2g_urb2d=t2g_urb2d,                          &
+                t2r_urb2d=t2r_urb2d,                          &
+                tcan_urb2d=tcan_urb2d,                        &
+                ucan_urb2d=ucan_urb2d,                        &
+                qcan_urb2d=qcan_urb2d,                        &
+                comf_shaded_urb2d=comf_shaded_urb2d,                             &
+                comf_exposed_urb2d=comf_exposed_urb2d,                           &
+                tgb_crown_urb4d=tgb_crown_urb4d,tgv_crown_urb4d=tgv_crown_urb4d,  &
+                qg_crown_urb4d=qg_crown_urb4d,dg_crown_urb3d=dg_crown_urb3d,      &
+                tsimp_urb2d=tsimp_urb2d,tsimp_open_urb2d=tsimp_open_urb2d,         & !ESK
+                tsimp_crown_urb2d=tsimp_crown_urb2d,tsgarden_urb2d=tsgarden_urb2d, & !ESK
+                tsgarden_open_urb2d=tsgarden_open_urb2d,                           & !ESK
+                tsgarden_crown_urb2d=tsgarden_crown_urb2d,lad_tree_urb3d=lad_tree_urb3d, & !ESK
+                tree_water_urb2d=tree_water_urb2d,                                       & !ESK
+                tsroad_open_urb2d=tsroad_open_urb2d,tsroad_crown_urb2d=tsroad_crown_urb2d, &
+                wb_frc_urb2d=wb_frc_urb2d,twb_urb4d=twb_urb4d,tgwb_urb4d=tgwb_urb4d, &
+                tswb_urb2d=tswb_urb2d,wb_use_urb2d=wb_use_urb2d, &
+                domain_id=domain_id,current_timestr=current_timestr,last_step=last_step, &
+                tree_beam_opt=tree_beam_opt,                             &
+                tree_avail_urb2d=TREE_AVAIL_URB2D )                           !ESK namelist switch tree_beam_opt (1 ray traced, 0 analytic shade + Beer)
+!$omp end critical (bep_bem)
 
-ENDIF ! SF_URBAN_PHYSICS == 3
+ENDIF ! SF_URBAN_PHYSICS == 2
 
 IF((SF_URBAN_PHYSICS == 2).OR.(SF_URBAN_PHYSICS == 3))THEN 
 
   sigma_sb=5.67e-08
+  ! friction velocity of the rural stress of the lowest layer (below): the surface layer's UST, or USTM for km_opt 5
   do j = jts, jte
   do i = its, ite
     UMOM_URB(I,J)     = 0.
@@ -763,29 +936,57 @@ IF((SF_URBAN_PHYSICS == 2).OR.(SF_URBAN_PHYSICS == 3))THEN
       b_q_bep(i,k,j) = b_q_bep(i,k,j)*frc_urb2d(i,j)
       b_e_bep(i,k,j) = b_e_bep(i,k,j)*frc_urb2d(i,j)
       HFX_URB(I,J)   = HFX_URB(I,J) + B_T_BEP(I,K,J)*RHO(I,K,J)*CP*DZ8W(I,K,J)*VL_BEP(I,K,J)
-      QFX_URB(I,J)   = QFX_URB(I,J) + B_Q_BEP(I,K,J)*DZ8W(I,K,J)*VL_BEP(I,K,J)
+      QFX_URB(I,J)   = QFX_URB(I,J) + B_Q_BEP(I,K,J)*RHO(I,K,J)*DZ8W(I,K,J)*VL_BEP(I,K,J)
       UMOM_URB(I,J)  = UMOM_URB(I,J)+ (A_U_BEP(I,K,J)*U_PHY(I,K,J)+B_U_BEP(I,K,J))*DZ8W(I,K,J)*VL_BEP(I,K,J)
       VMOM_URB(I,J)  = VMOM_URB(I,J)+ (A_V_BEP(I,K,J)*V_PHY(I,K,J)+B_V_BEP(I,K,J))*DZ8W(I,K,J)*VL_BEP(I,K,J)
+      ! Convert urban-volume tendencies before replacing VL by the mixed volume.
+      a_u_bep(i,k,j)=a_u_bep(i,k,j)*vl_bep(i,k,j)/ &
+           max(1.-frc_urb2d(i,j)+frc_urb2d(i,j)*vl_bep(i,k,j),1.e-12)
+      a_v_bep(i,k,j)=a_v_bep(i,k,j)*vl_bep(i,k,j)/ &
+           max(1.-frc_urb2d(i,j)+frc_urb2d(i,j)*vl_bep(i,k,j),1.e-12)
+      a_t_bep(i,k,j)=a_t_bep(i,k,j)*vl_bep(i,k,j)/ &
+           max(1.-frc_urb2d(i,j)+frc_urb2d(i,j)*vl_bep(i,k,j),1.e-12)
+      b_u_bep(i,k,j)=b_u_bep(i,k,j)*vl_bep(i,k,j)/ &
+           max(1.-frc_urb2d(i,j)+frc_urb2d(i,j)*vl_bep(i,k,j),1.e-12)
+      b_v_bep(i,k,j)=b_v_bep(i,k,j)*vl_bep(i,k,j)/ &
+           max(1.-frc_urb2d(i,j)+frc_urb2d(i,j)*vl_bep(i,k,j),1.e-12)
+      b_t_bep(i,k,j)=b_t_bep(i,k,j)*vl_bep(i,k,j)/ &
+           max(1.-frc_urb2d(i,j)+frc_urb2d(i,j)*vl_bep(i,k,j),1.e-12)
+      b_q_bep(i,k,j)=b_q_bep(i,k,j)*vl_bep(i,k,j)/ &
+           max(1.-frc_urb2d(i,j)+frc_urb2d(i,j)*vl_bep(i,k,j),1.e-12)
+      b_e_bep(i,k,j)=b_e_bep(i,k,j)*vl_bep(i,k,j)/ &
+           max(1.-frc_urb2d(i,j)+frc_urb2d(i,j)*vl_bep(i,k,j),1.e-12)
       vl_bep(i,k,j)  = (1.-frc_urb2d(i,j)) + vl_bep(i,k,j)*frc_urb2d(i,j)
       sf_bep(i,k,j)  = (1.-frc_urb2d(i,j)) + sf_bep(i,k,j)*frc_urb2d(i,j)
     end do
 
-    a_u_bep(i,1,j)   = (1.-frc_urb2d(i,j))*(-ust(I,J)*ust(I,J))/dz8w(i,1,j)/   &
-                          ((u_phy(i,1,j)**2+v_phy(i,1,j)**2.)**.5)+a_u_bep(i,1,j)
+    ! Friction velocity of the rural stress of the lowest layer: the surface layer's UST (UST_RURAL in a
+    ! cell with buildings) for BouLac and the other PBL schemes. km_opt 5 keeps its own interface to the
+    ! surface layer, USTM, the friction velocity of the mean wind without the convective velocity scale, as
+    ! without the urban scheme: UST**2 contains the gust of the large eddies and does not vanish with the
+    ! mean wind.
+    ust_str = ust(i,j)
+    IF ( PRESENT(ustm) .AND. PRESENT(km_opt) ) THEN
+       IF ( km_opt .EQ. 5 ) ust_str = ustm(i,j)
+    ENDIF
 
-    a_v_bep(i,1,j)   = (1.-frc_urb2d(i,j))*(-ust(I,J)*ust(I,J))/dz8w(i,1,j)/   &
-                          ((u_phy(i,1,j)**2+v_phy(i,1,j)**2.)**.5)+a_v_bep(i,1,j)
+    a_u_bep(i,1,j)   = (1.-frc_urb2d(i,j))*(-ust_str*ust_str)/vl_bep(i,1,j)/dz8w(i,1,j)/   &
+                          max((u_phy(i,1,j)**2+v_phy(i,1,j)**2.)**.5,1.e-6)+a_u_bep(i,1,j)
 
-    b_t_bep(i,1,j)   = (1.-frc_urb2d(i,j))*hfx_rural(i,j)/dz8w(i,1,j)/rho(i,1,j)/CP+ & 
+    a_v_bep(i,1,j)   = (1.-frc_urb2d(i,j))*(-ust_str*ust_str)/vl_bep(i,1,j)/dz8w(i,1,j)/   &
+                          max((u_phy(i,1,j)**2+v_phy(i,1,j)**2.)**.5,1.e-6)+a_v_bep(i,1,j)
+
+    b_t_bep(i,1,j)   = (1.-frc_urb2d(i,j))*hfx_rural(i,j)/vl_bep(i,1,j)/dz8w(i,1,j)/rho(i,1,j)/CP+ &
                            b_t_bep(i,1,j)
 
-    b_q_bep(i,1,j)   = (1.-frc_urb2d(i,j))*qfx_rural(i,j)/dz8w(i,1,j)/rho(i,1,j)+b_q_bep(i,1,j)
+    b_q_bep(i,1,j)   = (1.-frc_urb2d(i,j))*qfx_rural(i,j)/vl_bep(i,1,j)/dz8w(i,1,j)/rho(i,1,j)+b_q_bep(i,1,j)
 
-    umom             = (1.-frc_urb2d(i,j))*ust(i,j)*ust(i,j)*u_phy(i,1,j)/               &
-                         ((u_phy(i,1,j)**2+v_phy(i,1,j)**2.)**.5)+umom_urb(i,j)
+    ! Both contributions are stresses on the air (opposite to the wind).
+    umom             = -(1.-frc_urb2d(i,j))*ust_str*ust_str*u_phy(i,1,j)/               &
+                         max((u_phy(i,1,j)**2+v_phy(i,1,j)**2.)**.5,1.e-6)+umom_urb(i,j)
 
-    vmom             = (1.-frc_urb2d(i,j))*ust(i,j)*ust(i,j)*v_phy(i,1,j)/               &
-                         ((u_phy(i,1,j)**2+v_phy(i,1,j)**2.)**.5)+vmom_urb(i,j)
+    vmom             = -(1.-frc_urb2d(i,j))*ust_str*ust_str*v_phy(i,1,j)/               &
+                         max((u_phy(i,1,j)**2+v_phy(i,1,j)**2.)**.5,1.e-6)+vmom_urb(i,j)
     sf_bep(i,1,j)    = 1.
 
 ! using the emissivity and the total longwave upward radiation estimate the averaged skin temperature
@@ -798,8 +999,13 @@ IF((SF_URBAN_PHYSICS == 2).OR.(SF_URBAN_PHYSICS == 3))THEN
     tsk(i,j)      = (max(0., (-1.*rl_up_tot-(1.-emiss(i,j))*glw(i,j) )/emiss(i,j)/sigma_sb))**.25
     rs_abs_tot    = (1.-frc_urb2d(i,j))*swdown(i,j)*(1.-albedo(i,j))+frc_urb2d(i,j)*rs_abs_urb(i,j)
 
-    if(swdown(i,j) > 0.)then
-      albedo(i,j) = 1.-rs_abs_tot/swdown(i,j)
+    ! The cell albedo is what the radiation scheme uses next, and it recovers
+    ! SWDOWN as GSW/(1-ALBEDO). At sunrise SWDOWN can be 1e-9 W/m2, where the
+    ! urban absorption rounds to zero: the ratio then gives an albedo of 1 in
+    ! a fully urban cell and the next SWDOWN is 0/0. Below 1 W/m2 the rural
+    ! albedo stands, and the ratio is kept within physical bounds.
+    if(swdown(i,j) > 1.)then
+      albedo(i,j) = min(0.95,max(0.,1.-rs_abs_tot/swdown(i,j)))
     else
       albedo(i,j) = alb_rural(i,j)
     endif
@@ -808,13 +1014,29 @@ IF((SF_URBAN_PHYSICS == 2).OR.(SF_URBAN_PHYSICS == 3))THEN
 
     grdflx(i,j)   = (1.-frc_urb2d(i,j))*grdflx_rural(i,j)+ frc_urb2d(i,j)*grdflx_urb(i,j)*(-1.0) ! positive: downward direction
     qfx(i,j)      = (1.-frc_urb2d(i,j))*qfx_rural(i,j)   + qfx_urb(i,j)
-    lh(i,j)       = qfx(i,j)*xlv
+    ! rural part with the host latent heat of vaporisation, urban part with the latent heat of BEP-BEM
+    ! (the constant of the vapour sources), so that the reported urban LH is the energy removed from the urban surfaces
+    lh(i,j)       = (1.-frc_urb2d(i,j))*qfx_rural(i,j)*xlv + qfx_urb(i,j)*latent_bep
     hfx(i,j)      = hfx_urb(i,j)                         + (1-frc_urb2d(i,j))*hfx_rural(i,j)      ![W/m/m]
     sh_urb2d(i,j) = hfx_urb(i,j)/frc_urb2d(i,j)
-    lh_urb2d(i,j) = qfx_urb(i,j)*xlv/frc_urb2d(i,j)
+    lh_urb2d(i,j) = qfx_urb(i,j)*latent_bep/frc_urb2d(i,j)
     g_urb2d(i,j)  = grdflx_urb(i,j)
-    rn_urb2d(i,j) = rs_abs_urb(i,j)+emiss_urb(i,j)*glw(i,j)-rl_up_urb(i,j)
+    rn_urb2d(i,j) = rs_abs_urb(i,j)+glw(i,j)+rl_up_urb(i,j)
     ust(i,j)      = (umom**2.+vmom**2.)**.25
+
+    if (BTQ_URB2D(I,J).gt.0.) then
+      TREE_DEMAND_DEPTH=BTQ_URB2D(I,J)*DT*FRC_URB2D(I,J)/RHOWATER
+      SH2O_COL(1:NSOIL) = SH2O(I,1:NSOIL,J)
+      CALL distribute_root_water_uptake(NSOIL,DZS,SH2O_COL, &
+           TREE_SMCWLT_URB2D(I,J),TREE_SMCREF_URB2D(I,J),1,          &
+           nroot_l,TREE_DEMAND_DEPTH,            &
+           TREE_UPTAKE_DEPTH)
+      do NS=1,nroot_l
+        TREE_SHARE=TREE_UPTAKE_DEPTH(NS)/MAX(DZS(NS),1.E-12)
+        SMOIS(I,NS,J)=MAX(0.,SMOIS(I,NS,J)-TREE_SHARE)
+        SH2O(I,NS,J)=MIN(SMOIS(I,NS,J),MAX(0.,SH2O(I,NS,J)-TREE_SHARE))
+      enddo
+    endif
 
   ELSE
 
@@ -827,6 +1049,7 @@ IF((SF_URBAN_PHYSICS == 2).OR.(SF_URBAN_PHYSICS == 3))THEN
 
   enddo ! jloop
   enddo ! iloop
+
 
 ENDIF ! SF_URBAN_PHYSICS == 2 or 3
 

@@ -77,6 +77,8 @@ module NoahmpIOVarType
     logical                                                ::  calculate_soil      ! logical index for if do soil calculation
     integer                                                ::  soil_update_steps   ! number of model time steps to update soil process
     integer,                allocatable, dimension(:,:)    ::  IVGTYP              ! vegetation type
+    integer,                allocatable, dimension(:,:)    ::  URBAN_TILE_VEG      ! 1: Noah-MP tile of an urban cell with URBAN_VEGETATION
+    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  URBAN_TILE_WGT      ! land-use weights of that tile (sum 1 or 0); class = table index, 1:27 = MVT
     integer,                allocatable, dimension(:,:)    ::  ISLTYP              ! soil type
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  COSZEN              ! cosine zenith angle
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  XLAT                ! latitude [rad]
@@ -567,25 +569,12 @@ module NoahmpIOVarType
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  chs
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  chs2
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  cqs2
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  trb_urb4d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  tw1_urb4d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  tw2_urb4d
     real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  tgb_urb4d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  tlev_urb3d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  qlev_urb3d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  tw1lev_urb3d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  tw2lev_urb3d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  tglev_urb3d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  tflev_urb3d
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  sf_ac_urb3d
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  lf_ac_urb3d
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  cm_ac_urb3d
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  sfvent_urb3d
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  lfvent_urb3d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  sfwin1_urb3d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  sfwin2_urb3d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  sfw1_urb3d
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  sfw2_urb3d
     real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  sfr_urb3d
     real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  sfg_urb3d
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  lp_urb2d
@@ -622,10 +611,15 @@ module NoahmpIOVarType
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  EP_PV_URB3D
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  QGR_URB3D
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  TGR_URB3D
+    ! Thermal comfort over the rural tile, vegetated and bare fractions
+    real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  UTCI_VEGXY
+    real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  UTCI_BAREXY
+    real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  MRT_VEGXY
+    real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  MRT_BAREXY
+    real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  MRT_LW_VEGXY
+    real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  MRT_LW_BAREXY
     real(kind=kind_noahmp), allocatable, dimension(:,:)    ::  DRAINGR_URB3D
     real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  T_PV_URB3D
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  TRV_URB4D
-    real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  QR_URB4D
     real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  DRAIN_URB4D
     real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  SFRV_URB3D
     real(kind=kind_noahmp), allocatable, dimension(:,:,:)  ::  LFRV_URB3D

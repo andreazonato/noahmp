@@ -12,7 +12,7 @@ contains
 
   subroutine NoahmpWRFmain(NoahmpIO, ITIMESTEP, YR, JULIAN, COSZIN, XLAT, XLONG, & ! IN : Time/Space-related
                    DZ8W,          DT,        DZS,    NSOIL,       DX,            & ! IN : Model configuration 
-                   IVGTYP,    ISLTYP,     VEGFRA,   VEGMAX,      TMN,            & ! IN : Vegetation/Soil characteristics
+                   IVGTYP, URBAN_VEGETATION, LANDUSEF, NLCAT, ISLTYP, VEGFRA, VEGMAX, TMN, & ! IN : Vegetation/Soil characteristics
                    XLAND,       XICE, XICE_THRES,  CROPCAT,                      & ! IN : Vegetation/Soil characteristics
                    PLANTING, HARVEST, SEASON_GDD,                                & ! IN : agriculture input
                    IDVEG,   IOPT_CRS, IOPT_BTR, IOPT_RUNSUB,IOPT_SFC, IOPT_FRZ,  & ! IN : User options
@@ -41,6 +41,8 @@ contains
                    SMOISEQ, SMCWTDXY, DEEPRECHXY,   RECHXY,GRAINXY,GDDXY,PGSXY,  & ! IN/OUT Noah MP only
                    QTDRAIN,   TD_FRACTION,                                       & ! IN/OUT tile drainage
                    T2MVXY,    T2MBXY,     Q2MVXY,   Q2MBXY,                      & ! OUT Noah MP only
+                   UTCI_VEGXY, UTCI_BAREXY, MRT_VEGXY, MRT_BAREXY,           & ! OUT rural comfort
+                   MRT_LW_VEGXY, MRT_LW_BAREXY,                              & ! OUT rural comfort
                    TRADXY,     NEEXY,      GPPXY,    NPPXY,   FVEGXY,  RUNSFXY,  & ! OUT Noah MP only
                    RUNSBXY,   ECANXY,     EDIRXY,  ETRANXY,    FSAXY,   FIRAXY,  & ! OUT Noah MP only
                    APARXY,     PSNXY,      SAVXY,    SAGXY,  RSSUNXY,  RSSHAXY,  & ! OUT Noah MP only
@@ -91,7 +93,7 @@ contains
     use NoahmpReadTableMod
     use SnowInputSnicarMod
     use NoahmpDriverMainMod
-    use module_sf_urban,    only: IRI_SCHEME
+    use module_sf_urban,    only: IRI_SCHEME, urban_vegetation_weights
 
     implicit none
 
@@ -113,6 +115,9 @@ contains
     INTEGER,                                         INTENT(IN   ) ::  NSOIL        ! number of soil layers
     REAL,                                            INTENT(IN   ) ::  DX           ! horizontal grid spacing [m]
     INTEGER, DIMENSION( ims:ime,          jms:jme ), INTENT(IN   ) ::  IVGTYP       ! vegetation type
+    INTEGER, DIMENSION( ims:ime,          jms:jme ), INTENT(IN   ) ::  URBAN_VEGETATION ! vegetation class of the natural tile of an urban cell
+    INTEGER,                                         INTENT(IN   ) ::  NLCAT        ! number of land-use classes of LANDUSEF
+    REAL,    DIMENSION( ims:ime, NLCAT,   jms:jme ), INTENT(IN   ) ::  LANDUSEF     ! land-use fractions of the cell
     INTEGER, DIMENSION( ims:ime,          jms:jme ), INTENT(IN   ) ::  ISLTYP       ! soil type
     REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(IN   ) ::  VEGFRA       ! vegetation fraction []
     REAL,    DIMENSION( ims:ime ,         jms:jme ), INTENT(IN   ) ::  VEGMAX       ! annual max vegetation fraction []
@@ -355,6 +360,12 @@ contains
 
     ! OUT (with no Noah LSM equivalent)
     REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(OUT  ) ::  T2MVXY       ! 2m temperature of vegetation part
+    REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(OUT  ) ::  UTCI_VEGXY     ! UTCI under the canopy of the rural tile [C]
+    REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(OUT  ) ::  UTCI_BAREXY    ! UTCI over the bare part of the rural tile [C]
+    REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(OUT  ) ::  MRT_VEGXY      ! mean radiant temperature under the canopy [C]
+    REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(OUT  ) ::  MRT_BAREXY     ! mean radiant temperature over bare ground [C]
+    REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(OUT  ) ::  MRT_LW_VEGXY   ! longwave-only mean radiant temperature under the canopy [C]
+    REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(OUT  ) ::  MRT_LW_BAREXY  ! longwave-only mean radiant temperature over bare ground [C]
     REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(OUT  ) ::  T2MBXY       ! 2m temperature of bare ground part
     REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(OUT  ) ::  Q2MVXY       ! 2m mixing ratio of vegetation part
     REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(OUT  ) ::  Q2MBXY       ! 2m mixing ratio of bare ground part
@@ -434,6 +445,9 @@ contains
     REAL,    DIMENSION( ims:ime,          jms:jme ), INTENT(OUT  ) ::  CANHSXY
     ! local
     INTEGER :: I, J
+    INTEGER :: IVGTYP_NOAHMP
+    REAL    :: URBAN_TILE_FSUM                                 ! sum of the non-urban land-use fractions of a cell
+    INTEGER :: URBAN_TILE_NW                                   ! classes with a weight: min(NVEG_TABLE, size of URBAN_TILE_WGT)
 
 ! ----------------------------------------------------------------------
 
@@ -515,6 +529,33 @@ contains
        NoahmpIO%SNICAR_AEROSOL_READTABLE = SNICAR_AEROSOL_READTABLE
     endif
 
+    ! Urban tiles of the cells: which cells run Noah-MP as their unbuilt part and the weights of their land-use classes.
+    do J = jts, jte
+    do I = its, ite
+    NoahmpIO%URBAN_TILE_VEG(I,J) = 0
+    NoahmpIO%URBAN_TILE_WGT(I,:,J) = 0.0
+    if ( SF_URBAN_PHYSICS > 0 ) then
+       if ( (IVGTYP(I,J) == NoahmpIO%ISURBAN_TABLE .or. IVGTYP(I,J) > NoahmpIO%URBTYPE_beg) .and. &
+            URBAN_VEGETATION(I,J) > 0 .and. URBAN_VEGETATION(I,J) <= NoahmpIO%NVEG_TABLE ) then
+          NoahmpIO%URBAN_TILE_VEG(I,J) = 1
+          ! Weights of the non-urban land-use classes of the cell, for the vegetation fraction,
+          ! LAI and SAI of this tile (EnergyVarInTransfer). A tile whose class is water runs as the
+          ! Noah-MP lake point and keeps weights 0.
+          ! WEIGHT is INTENT(OUT) with URBAN_TILE_NW elements: pass exactly those. The whole section (27 classes,
+          ! not contiguous) goes through a temporary that gfortran -O2 does not fill on entry for an INTENT(OUT)
+          ! dummy and copies back whole, so classes URBAN_TILE_NW+1:27 got undefined values (CPU MPI and OpenMP runs:
+          ! canopy height -2e36 in the first urban tile of a patch that does not start at the domain origin)
+          if ( URBAN_VEGETATION(I,J) /= NoahmpIO%ISWATER_TABLE ) then
+             URBAN_TILE_NW = min(NoahmpIO%NVEG_TABLE, size(NoahmpIO%URBAN_TILE_WGT,2))
+             call urban_vegetation_weights( LANDUSEF(I,:,J), NLCAT, NoahmpIO%LCZ_1_TABLE,        &
+                                            NoahmpIO%ISWATER_TABLE, URBAN_TILE_NW,               &
+                                            NoahmpIO%URBAN_TILE_WGT(I,1:URBAN_TILE_NW,J), URBAN_TILE_FSUM )
+          endif
+       endif
+    endif
+    enddo
+    enddo
+
     ! 2D/3D variables
     do J = jts, jte
     do I = its, ite
@@ -526,7 +567,19 @@ contains
        NoahmpIO%SOILCL3(I,J)           = SOILCL3(I,J)
        NoahmpIO%SOILCL4(I,J)           = SOILCL4(I,J)
     endif
-    NoahmpIO%IVGTYP(I,J)               = IVGTYP(I,J)
+    IVGTYP_NOAHMP = IVGTYP(I,J)
+    if ( SF_URBAN_PHYSICS > 0 ) then
+       if ( (IVGTYP_NOAHMP == NoahmpIO%ISURBAN_TABLE .or. IVGTYP_NOAHMP > NoahmpIO%URBTYPE_beg) .and. &
+            URBAN_VEGETATION(I,J) > 0 .and. URBAN_VEGETATION(I,J) <= NoahmpIO%NVEG_TABLE ) then
+          IVGTYP_NOAHMP = URBAN_VEGETATION(I,J)
+       endif
+    endif
+    if ( SF_URBAN_PHYSICS == 0 ) then
+       if ( IVGTYP_NOAHMP >= 51 .and. IVGTYP_NOAHMP <= 60 ) then
+          IVGTYP_NOAHMP = NoahmpIO%ISURBAN_TABLE
+       endif
+    endif
+    NoahmpIO%IVGTYP(I,J)               = IVGTYP_NOAHMP
     NoahmpIO%ISLTYP(I,J)               = ISLTYP(I,J)
     NoahmpIO%VEGFRA(I,J)               = VEGFRA(I,J)
     NoahmpIO%GVFMAX(I,J)               = VEGMAX(I,J)
@@ -857,6 +910,12 @@ contains
 
     ! output NoahmpIO variables mapped to WRF variables
     T2MVXY(I,J)       = NoahmpIO%T2MVXY(I,J)
+    UTCI_VEGXY(I,J)   = NoahmpIO%UTCI_VEGXY(I,J)
+    UTCI_BAREXY(I,J)  = NoahmpIO%UTCI_BAREXY(I,J)
+    MRT_VEGXY(I,J)    = NoahmpIO%MRT_VEGXY(I,J)
+    MRT_BAREXY(I,J)   = NoahmpIO%MRT_BAREXY(I,J)
+    MRT_LW_VEGXY(I,J) = NoahmpIO%MRT_LW_VEGXY(I,J)
+    MRT_LW_BAREXY(I,J) = NoahmpIO%MRT_LW_BAREXY(I,J)
     T2MBXY(I,J)       = NoahmpIO%T2MBXY(I,J)
     Q2MVXY(I,J)       = NoahmpIO%Q2MVXY(I,J)
     Q2MBXY(I,J)       = NoahmpIO%Q2MBXY(I,J)

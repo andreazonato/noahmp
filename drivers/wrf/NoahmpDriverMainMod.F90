@@ -19,6 +19,7 @@ module NoahmpDriverMainMod
   use WaterVarOutTransferMod
   use BiochemVarOutTransferMod
   use NoahmpMainMod
+  use NoahmpComfortMod
   use NoahmpMainGlacierMod
   use module_ra_gfdleta,  only: cal_mon_day
 
@@ -169,6 +170,12 @@ contains
              call BiochemVarInitDefault (noahmp)
              call BiochemVarInTransfer  (noahmp, NoahmpIO)
 
+             ! natural tile of an urban cell (urban_veg_opt = 1): all the class-dependent vegetation
+             ! parameters are the means of the land-use classes of the cell
+             if ( (NoahmpIO%URBAN_TILE_VEG(I,J) == 1) .and. (noahmp%config%domain%CropType == 0) ) then
+                if ( sum(NoahmpIO%URBAN_TILE_WGT(I,:,J)) > 0.0 ) call UrbanTileParameters(noahmp, NoahmpIO)
+             endif
+
              !---------------------------------------------------------------------
              !  hydrological processes for vegetation in urban model
              !  irrigate vegetaion only in urban area, MAY-SEP, 9-11pm
@@ -213,6 +220,17 @@ contains
              call EnergyVarOutTransfer (noahmp, NoahmpIO)
              call WaterVarOutTransfer  (noahmp, NoahmpIO)
              call BiochemVarOutTransfer(noahmp, NoahmpIO) 
+
+             !---------------------------------------------------------------------
+             !  Thermal comfort over the rural tile, vegetated and bare fractions.
+             !  The column state is still loaded, so the canopy transmittances and
+             !  the two 2 m temperatures Noah-MP keeps apart are read directly.
+             !---------------------------------------------------------------------
+             call NoahmpComfortMain(noahmp,                                               &
+                                    NoahmpIO%MRT_BAREXY(I,J), NoahmpIO%MRT_LW_BAREXY(I,J), &
+                                    NoahmpIO%UTCI_BAREXY(I,J),                             &
+                                    NoahmpIO%MRT_VEGXY(I,J),  NoahmpIO%MRT_LW_VEGXY(I,J),  &
+                                    NoahmpIO%UTCI_VEGXY(I,J))
 
           endif     ! land-sea split ends
 

@@ -752,6 +752,10 @@ contains
     NoahmpIO%LCZ_9_TABLE           = LCZ_9
     NoahmpIO%LCZ_10_TABLE          = LCZ_10
     NoahmpIO%LCZ_11_TABLE          = LCZ_11
+    ! The urban drivers bound URBAN_VEGETATION by this count; left unset it was
+    ! whatever the memory held, zero in practice, and the natural part of every
+    ! urban cell fell back to NATURAL_TABLE instead of its own class.
+    NoahmpIO%NVEG_TABLE            = NVEG
     NoahmpIO%CH2OP_TABLE  (1:NVEG) = CH2OP  (1:NVEG)
     NoahmpIO%DLEAF_TABLE  (1:NVEG) = DLEAF  (1:NVEG)
     NoahmpIO%Z0MVT_TABLE  (1:NVEG) = Z0MVT  (1:NVEG)

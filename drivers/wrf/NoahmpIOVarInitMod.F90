@@ -43,6 +43,8 @@ contains
     if ( .not. allocated (NoahmpIO%DZS)       ) allocate ( NoahmpIO%DZS        (1:NSOIL)                         ) ! thickness of soil layers [m]
     if ( .not. allocated (NoahmpIO%ZSOIL)     ) allocate ( NoahmpIO%ZSOIL      (1:NSOIL)                         ) ! depth to soil interfaces [m] 
     if ( .not. allocated (NoahmpIO%IVGTYP)    ) allocate ( NoahmpIO%IVGTYP     (XSTART:XEND,        YSTART:YEND) ) ! vegetation type
+    if ( .not. allocated (NoahmpIO%URBAN_TILE_VEG) ) allocate ( NoahmpIO%URBAN_TILE_VEG (XSTART:XEND, YSTART:YEND) ) ! urban tile with URBAN_VEGETATION
+    if ( .not. allocated (NoahmpIO%URBAN_TILE_WGT) ) allocate ( NoahmpIO%URBAN_TILE_WGT (XSTART:XEND,1:27,YSTART:YEND) ) ! land-use weights of that tile
     if ( .not. allocated (NoahmpIO%ISLTYP)    ) allocate ( NoahmpIO%ISLTYP     (XSTART:XEND,        YSTART:YEND) ) ! soil type
     if ( .not. allocated (NoahmpIO%VEGFRA)    ) allocate ( NoahmpIO%VEGFRA     (XSTART:XEND,        YSTART:YEND) ) ! vegetation fraction []
     if ( .not. allocated (NoahmpIO%TMN)       ) allocate ( NoahmpIO%TMN        (XSTART:XEND,        YSTART:YEND) ) ! deep soil temperature [K]
@@ -202,6 +204,12 @@ contains
   
     ! OUT (with no Noah LSM equivalent) (as defined in WRF)   
     if ( .not. allocated (NoahmpIO%T2MVXY)     ) allocate ( NoahmpIO%T2MVXY      (XSTART:XEND,YSTART:YEND) ) ! 2m temperature of vegetation part
+    if ( .not. allocated (NoahmpIO%UTCI_VEGXY) ) allocate ( NoahmpIO%UTCI_VEGXY (XSTART:XEND,YSTART:YEND) ) ! UTCI under the canopy of the rural tile [C]
+    if ( .not. allocated (NoahmpIO%UTCI_BAREXY) ) allocate ( NoahmpIO%UTCI_BAREXY (XSTART:XEND,YSTART:YEND) ) ! UTCI over the bare part of the rural tile [C]
+    if ( .not. allocated (NoahmpIO%MRT_VEGXY) ) allocate ( NoahmpIO%MRT_VEGXY (XSTART:XEND,YSTART:YEND) ) ! mean radiant temperature under the canopy [C]
+    if ( .not. allocated (NoahmpIO%MRT_BAREXY) ) allocate ( NoahmpIO%MRT_BAREXY (XSTART:XEND,YSTART:YEND) ) ! mean radiant temperature over bare ground [C]
+    if ( .not. allocated (NoahmpIO%MRT_LW_VEGXY) ) allocate ( NoahmpIO%MRT_LW_VEGXY (XSTART:XEND,YSTART:YEND) ) ! longwave-only mean radiant temperature under the canopy [C]
+    if ( .not. allocated (NoahmpIO%MRT_LW_BAREXY) ) allocate ( NoahmpIO%MRT_LW_BAREXY (XSTART:XEND,YSTART:YEND) ) ! longwave-only mean radiant temperature over bare ground [C]
     if ( .not. allocated (NoahmpIO%T2MBXY)     ) allocate ( NoahmpIO%T2MBXY      (XSTART:XEND,YSTART:YEND) ) ! 2m temperature of bare ground part
     if ( .not. allocated (NoahmpIO%Q2MVXY)     ) allocate ( NoahmpIO%Q2MVXY      (XSTART:XEND,YSTART:YEND) ) ! 2m mixing ratio of vegetation part
     if ( .not. allocated (NoahmpIO%Q2MBXY)     ) allocate ( NoahmpIO%Q2MBXY      (XSTART:XEND,YSTART:YEND) ) ! 2m mixing ratio of bare ground part
@@ -493,12 +501,7 @@ contains
        endif ! SLUCM
 
        if ( NoahmpIO%SF_URBAN_PHYSICS == 2 .or. NoahmpIO%SF_URBAN_PHYSICS == 3 ) then  ! BEP or BEM urban models
-          if ( .not. allocated (NoahmpIO%trb_urb4d)  ) allocate ( NoahmpIO%trb_urb4d   (XSTART:XEND,NoahmpIO%urban_map_zrd,YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%tw1_urb4d)  ) allocate ( NoahmpIO%tw1_urb4d   (XSTART:XEND,NoahmpIO%urban_map_zwd,YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%tw2_urb4d)  ) allocate ( NoahmpIO%tw2_urb4d   (XSTART:XEND,NoahmpIO%urban_map_zwd,YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%tgb_urb4d)  ) allocate ( NoahmpIO%tgb_urb4d   (XSTART:XEND,NoahmpIO%urban_map_gd, YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%sfw1_urb3d) ) allocate ( NoahmpIO%sfw1_urb3d  (XSTART:XEND,NoahmpIO%urban_map_zd, YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%sfw2_urb3d) ) allocate ( NoahmpIO%sfw2_urb3d  (XSTART:XEND,NoahmpIO%urban_map_zd, YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%sfr_urb3d)  ) allocate ( NoahmpIO%sfr_urb3d   (XSTART:XEND,NoahmpIO%urban_map_zdf,YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%sfg_urb3d)  ) allocate ( NoahmpIO%sfg_urb3d   (XSTART:XEND,NoahmpIO%num_urban_ndm,YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%hi_urb2d)   ) allocate ( NoahmpIO%hi_urb2d    (XSTART:XEND,NoahmpIO%num_urban_hi, YSTART:YEND) )
@@ -524,24 +527,14 @@ contains
           if ( .not. allocated (NoahmpIO%vl_bep)     ) allocate ( NoahmpIO%vl_bep      (XSTART:XEND,KMS:KME,               YSTART:YEND) )
        endif ! BEP/BEP-BEM
 
-       if ( NoahmpIO%SF_URBAN_PHYSICS == 3 ) then  ! BEM urban model
-          if ( .not. allocated (NoahmpIO%tlev_urb3d)   ) allocate ( NoahmpIO%tlev_urb3d    (XSTART:XEND,NoahmpIO%urban_map_bd,  YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%qlev_urb3d)   ) allocate ( NoahmpIO%qlev_urb3d    (XSTART:XEND,NoahmpIO%urban_map_bd,  YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%tw1lev_urb3d) ) allocate ( NoahmpIO%tw1lev_urb3d  (XSTART:XEND,NoahmpIO%urban_map_wd,  YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%tw2lev_urb3d) ) allocate ( NoahmpIO%tw2lev_urb3d  (XSTART:XEND,NoahmpIO%urban_map_wd,  YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%tglev_urb3d)  ) allocate ( NoahmpIO%tglev_urb3d   (XSTART:XEND,NoahmpIO%urban_map_gbd, YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%tflev_urb3d)  ) allocate ( NoahmpIO%tflev_urb3d   (XSTART:XEND,NoahmpIO%urban_map_fbd, YSTART:YEND) )
+       if ( NoahmpIO%SF_URBAN_PHYSICS == 2 ) then  ! BEM urban model
           if ( .not. allocated (NoahmpIO%sf_ac_urb3d)  ) allocate ( NoahmpIO%sf_ac_urb3d   (XSTART:XEND,                        YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%lf_ac_urb3d)  ) allocate ( NoahmpIO%lf_ac_urb3d   (XSTART:XEND,                        YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%cm_ac_urb3d)  ) allocate ( NoahmpIO%cm_ac_urb3d   (XSTART:XEND,                        YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%sfvent_urb3d) ) allocate ( NoahmpIO%sfvent_urb3d  (XSTART:XEND,                        YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%lfvent_urb3d) ) allocate ( NoahmpIO%lfvent_urb3d  (XSTART:XEND,                        YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%sfwin1_urb3d) ) allocate ( NoahmpIO%sfwin1_urb3d  (XSTART:XEND,NoahmpIO%urban_map_wd,  YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%sfwin2_urb3d) ) allocate ( NoahmpIO%sfwin2_urb3d  (XSTART:XEND,NoahmpIO%urban_map_wd,  YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%ep_pv_urb3d)  ) allocate ( NoahmpIO%ep_pv_urb3d   (XSTART:XEND,                        YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%t_pv_urb3d)   ) allocate ( NoahmpIO%t_pv_urb3d    (XSTART:XEND,NoahmpIO%urban_map_zdf, YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%trv_urb4d)    ) allocate ( NoahmpIO%trv_urb4d     (XSTART:XEND,NoahmpIO%urban_map_zgrd,YSTART:YEND) )
-          if ( .not. allocated (NoahmpIO%qr_urb4d)     ) allocate ( NoahmpIO%qr_urb4d      (XSTART:XEND,NoahmpIO%urban_map_zgrd,YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%qgr_urb3d)    ) allocate ( NoahmpIO%qgr_urb3d     (XSTART:XEND,                        YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%tgr_urb3d)    ) allocate ( NoahmpIO%tgr_urb3d     (XSTART:XEND,                        YSTART:YEND) )
           if ( .not. allocated (NoahmpIO%drain_urb4d)  ) allocate ( NoahmpIO%drain_urb4d   (XSTART:XEND,NoahmpIO%urban_map_zdf, YSTART:YEND) )
@@ -571,6 +564,8 @@ contains
     
     NoahmpIO%ICE             = undefined_int
     NoahmpIO%IVGTYP          = undefined_int
+    NoahmpIO%URBAN_TILE_VEG  = 0
+    NoahmpIO%URBAN_TILE_WGT  = 0.0
     NoahmpIO%ISLTYP          = undefined_int
     NoahmpIO%ISNOWXY         = undefined_int
     NoahmpIO%COSZEN          = undefined_real
@@ -651,6 +646,12 @@ contains
     NoahmpIO%EMISS           = undefined_real
     NoahmpIO%SNOWC           = undefined_real
     NoahmpIO%T2MVXY          = undefined_real
+    NoahmpIO%UTCI_VEGXY             = undefined_real
+    NoahmpIO%UTCI_BAREXY            = undefined_real
+    NoahmpIO%MRT_VEGXY              = undefined_real
+    NoahmpIO%MRT_BAREXY             = undefined_real
+    NoahmpIO%MRT_LW_VEGXY           = undefined_real
+    NoahmpIO%MRT_LW_BAREXY          = undefined_real
     NoahmpIO%T2MBXY          = undefined_real
     NoahmpIO%Q2MVXY          = undefined_real
     NoahmpIO%Q2MBXY          = undefined_real
@@ -973,12 +974,7 @@ contains
           NoahmpIO%tgl_urb3d     = undefined_real_neg
        endif ! SLUCM
        if ( NoahmpIO%SF_URBAN_PHYSICS == 2 .or. NoahmpIO%SF_URBAN_PHYSICS == 3 ) then  ! BEP or BEM urban models
-          NoahmpIO%trb_urb4d     = undefined_real_neg
-          NoahmpIO%tw1_urb4d     = undefined_real_neg
-          NoahmpIO%tw2_urb4d     = undefined_real_neg
           NoahmpIO%tgb_urb4d     = undefined_real_neg
-          NoahmpIO%sfw1_urb3d    = undefined_real_neg
-          NoahmpIO%sfw2_urb3d    = undefined_real_neg
           NoahmpIO%sfr_urb3d     = undefined_real_neg
           NoahmpIO%sfg_urb3d     = undefined_real_neg
           NoahmpIO%hi_urb2d      = undefined_real_neg
@@ -1003,24 +999,14 @@ contains
           NoahmpIO%sf_bep        = undefined_real_neg
           NoahmpIO%vl_bep        = undefined_real_neg
        endif ! BEP/BEP-BEM
-       if ( NoahmpIO%SF_URBAN_PHYSICS == 3 ) then  ! BEM urban model
-          NoahmpIO%tlev_urb3d    = undefined_real_neg
-          NoahmpIO%qlev_urb3d    = undefined_real_neg
-          NoahmpIO%tw1lev_urb3d  = undefined_real_neg
-          NoahmpIO%tw2lev_urb3d  = undefined_real_neg
-          NoahmpIO%tglev_urb3d   = undefined_real_neg
-          NoahmpIO%tflev_urb3d   = undefined_real_neg
+       if ( NoahmpIO%SF_URBAN_PHYSICS == 2 ) then  ! BEM urban model
           NoahmpIO%sf_ac_urb3d   = undefined_real_neg
           NoahmpIO%lf_ac_urb3d   = undefined_real_neg
           NoahmpIO%cm_ac_urb3d   = undefined_real_neg
           NoahmpIO%sfvent_urb3d  = undefined_real_neg
           NoahmpIO%lfvent_urb3d  = undefined_real_neg
-          NoahmpIO%sfwin1_urb3d  = undefined_real_neg
-          NoahmpIO%sfwin2_urb3d  = undefined_real_neg
           NoahmpIO%ep_pv_urb3d   = undefined_real_neg
           NoahmpIO%t_pv_urb3d    = undefined_real_neg
-          NoahmpIO%trv_urb4d     = undefined_real_neg
-          NoahmpIO%qr_urb4d      = undefined_real_neg
           NoahmpIO%qgr_urb3d     = undefined_real_neg
           NoahmpIO%tgr_urb3d     = undefined_real_neg
           NoahmpIO%drain_urb4d   = undefined_real_neg

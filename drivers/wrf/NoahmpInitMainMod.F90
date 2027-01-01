@@ -25,6 +25,7 @@ contains
     ! local variables
     integer                                     :: ide,jde,its,jts,itf,jtf
     integer                                     :: I,J,errflag,NS,IZ
+    integer                                     :: sla_vegtyp
     logical                                     :: urbanpt_flag
     real(kind=kind_noahmp)                      :: BEXP, SMCMAX, PSISAT, FK
     real(kind=kind_noahmp), parameter           :: BLIM  = 5.5
@@ -173,9 +174,11 @@ contains
              endif
 
              urbanpt_flag = .false.
-             if ( (NoahmpIO%IVGTYP(I,J) == NoahmpIO%ISURBAN_TABLE) .or. &
-                  (NoahmpIO%IVGTYP(I,J) > NoahmpIO%URBTYPE_beg) ) then
-                urbanpt_flag = .true.
+             if ( NoahmpIO%SF_URBAN_PHYSICS <= 1 ) then
+                if ( (NoahmpIO%IVGTYP(I,J) == NoahmpIO%ISURBAN_TABLE) .or. &
+                     (NoahmpIO%IVGTYP(I,J) > NoahmpIO%URBTYPE_beg) ) then
+                   urbanpt_flag = .true.
+                endif
              endif
 
              if ( (NoahmpIO%IVGTYP(I,J) == NoahmpIO%ISBARREN_TABLE) .or. &
@@ -198,12 +201,18 @@ contains
                 NoahmpIO%LAI(I,J)      = 0.0
                 NoahmpIO%LAI(I,J)      = max(NoahmpIO%LAI(I,J), 0.05)                       ! at least start with 0.05 for arbitrary initialization (v3.7)
                 NoahmpIO%XSAIXY(I,J)   = max(0.1*NoahmpIO%LAI(I,J), 0.05)                   ! MB: arbitrarily initialize SAI using input LAI (v3.7)
+                sla_vegtyp = NoahmpIO%IVGTYP(I,J)
+                if ( sla_vegtyp > size(NoahmpIO%SLA_TABLE) .and. &
+                     (sla_vegtyp == NoahmpIO%ISURBAN_TABLE .or. sla_vegtyp > NoahmpIO%URBTYPE_beg) ) then
+                   sla_vegtyp = NoahmpIO%ISURBAN_TABLE
+                endif
+
                 if ( urbanpt_flag .eqv. .true. ) then
                    NoahmpIO%LFMASSXY(I,J) = NoahmpIO%LAI(I,J) * 1000.0 / &
                                             max(NoahmpIO%SLA_TABLE(NoahmpIO%NATURAL_TABLE),1.0)! use LAI to initialize (v3.7)
                 else
                    NoahmpIO%LFMASSXY(I,J) = NoahmpIO%LAI(I,J) * 1000.0 / &
-                                            max(NoahmpIO%SLA_TABLE(NoahmpIO%IVGTYP(I,J)),1.0)  ! use LAI to initialize (v3.7)
+                                            max(NoahmpIO%SLA_TABLE(sla_vegtyp),1.0)            ! use LAI to initialize (v3.7)
                 endif
                 NoahmpIO%STMASSXY(I,J) = NoahmpIO%XSAIXY(I,J) * 1000.0 / 3.0                ! use SAI to initialize (v3.7)
                 NoahmpIO%RTMASSXY(I,J) = 500.0                                              ! these are all arbitrary and probably should be
